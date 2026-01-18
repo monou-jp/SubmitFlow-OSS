@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>システム設定</h2>
+    <p class="text-muted">表示文言のカスタマイズなどを行います。</p>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">表示文言（UIラベル）設定</h5>
+            </div>
+            <div class="card-body">
+                <form action="/staff/settings/labels" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    
+                    <div class="mb-4">
+                        <h6>基本文言</h6>
+                        <div class="row mb-3">
+                            <label class="col-sm-4 col-form-label">リクエスト一覧タイトル</label>
+                            <div class="col-sm-8">
+                                <input type="text" name="label_request_list_title" class="form-control" value="{{ ui_labels.request_list_title }}">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label class="col-sm-4 col-form-label">素材・原稿の呼び方</label>
+                            <div class="col-sm-8">
+                                <input type="text" name="label_material_label" class="form-control" value="{{ ui_labels.material_label }}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <h6>必須・任意ラベル</h6>
+                        <div class="row mb-3">
+                            <label class="col-sm-4 col-form-label">必須</label>
+                            <div class="col-sm-8">
+                                <input type="text" name="label_required_label" class="form-control" value="{{ ui_labels.required_label }}">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label class="col-sm-4 col-form-label">任意</label>
+                            <div class="col-sm-8">
+                                <input type="text" name="label_optional_label" class="form-control" value="{{ ui_labels.optional_label }}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <h6>ステータス表示</h6>
+                        <div class="row mb-3">
+                            <label class="col-sm-4 col-form-label">未提出</label>
+                            <div class="col-sm-8">
+                                <input type="text" name="label_status_pending" class="form-control" value="{{ ui_labels.status_pending }}">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label class="col-sm-4 col-form-label">提出済</label>
+                            <div class="col-sm-8">
+                                <input type="text" name="label_status_submitted" class="form-control" value="{{ ui_labels.status_submitted }}">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label class="col-sm-4 col-form-label">要修正</label>
+                            <div class="col-sm-8">
+                                <input type="text" name="label_status_needs_revision" class="form-control" value="{{ ui_labels.status_needs_revision }}">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label class="col-sm-4 col-form-label">確認済</label>
+                            <div class="col-sm-8">
+                                <input type="text" name="label_status_checked" class="form-control" value="{{ ui_labels.status_checked }}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary">設定を保存する</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card bg-light border-0">
+            <div class="card-body">
+                <h5>ヒント</h5>
+                <p class="small">ここでの設定は、クライアント側の画面とスタッフ側のダッシュボード等に即時反映されます。</p>
+                <p class="small">「素材・原稿」を「提出物」や「入稿データ」などに変えることで、業種に合わせた運用が可能です。</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

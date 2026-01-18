@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>担当案件一覧</h2>
+    <p class="text-muted">{{ user.org.name }} 様の進行中案件です。</p>
+</div>
+
+<div class="row">
+    {% for p in projects %}
+    <div class="col-md-6 mb-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h4 class="card-title">{{ p.name }}</h4>
+                <p class="card-text text-muted">制作進行中のプロジェクトです。</p>
+                <div class="d-flex justify-content-between align-items-center mt-4">
+                    <span class="badge bg-primary">依頼数: {{ p.requests.count() }}</span>
+                    <a href="/client/projects/{{ p.id }}" class="btn btn-primary">「{{ ui_labels.request_list_title }}」を見る</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% if not projects %}
+    <div class="col-12">
+        <div class="alert alert-info">現在、進行中の案件はありません。</div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

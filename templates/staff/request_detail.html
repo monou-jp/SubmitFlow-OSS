@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="/staff/projects/{{ req.project.id }}">{{ req.project.name }}</a></li>
+    <li class="breadcrumb-item active">依頼詳細: {{ req.title }}</li>
+  </ol>
+</nav>
+
+<div class="row">
+    <div class="col-md-5">
+        <div class="card mb-4">
+            <div class="card-header bg-light">依頼内容</div>
+            <div class="card-body">
+                <h4>{{ req.title }}</h4>
+                <div class="mb-3 d-flex align-items-center">
+                    <span class="text-muted me-3">種別: {{ req.kind }}</span>
+                    <form action="/staff/requests/{{ req.id }}/update_due" method="post" class="d-flex align-items-center">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <label class="text-muted me-1 small">期限:</label>
+                        <input type="date" name="due_date" value="{{ req.due_date or '' }}" class="form-control form-control-sm" style="width: auto;" onchange="this.form.submit()">
+                    </form>
+                </div>
+                <div class="mb-3">
+                    <h6>説明（クライアントへの依頼文）:</h6>
+                    <div class="p-3 bg-light rounded">{{ req.description | replace('\n', '<br>') | safe }}</div>
+                </div>
+                {% if req.internal_note %}
+                <div class="mb-3">
+                    <h6>内部メモ:</h6>
+                    <div class="p-2 bg-warning-subtle rounded border border-warning">{{ req.internal_note }}</div>
+                </div>
+                {% endif %}
+                <div class="mb-3">
+                    <h6>ステータス:</h6>
+                    {% if req.status == 'pending' %}<span class="badge bg-secondary">未提出</span>
+                    {% elif req.status == 'submitted' %}<span class="badge bg-info">提出済み</span>
+                    {% elif req.status == 'checked' %}<span class="badge bg-success">確認済み</span>
+                    {% elif req.status == 'needs_revision' %}<span class="badge bg-warning text-dark">要再提出</span>
+                    {% endif %}
+                    
+                    {% if req.due_date %}
+                        {% set due_status = get_due_status(req.due_date, req.status) %}
+                        {% if due_status == 'overdue' %}
+                            <span class="badge bg-danger">期限超過</span>
+                        {% elif due_status == 'near' %}
+                            <span class="badge bg-warning text-dark">期限間近</span>
+                        {% endif %}
+                    {% endif %}
+                </div>
+
+                <hr>
+                
+                <div class="d-grid gap-2">
+                    <form action="/staff/requests/{{ req.id }}/status" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="status" value="checked">
+                        <button type="submit" class="btn btn-success w-100 mb-2" {% if req.status == 'checked' %}disabled{% endif %}>
+                            確認済みにする
+                        </button>
+                    </form>
+
+                    <button class="btn btn-outline-warning text-dark" type="button" data-bs-toggle="collapse" data-bs-target="#revisionForm">
+                        差し戻す（再提出を依頼）
+                    </button>
+                    
+                    <div class="collapse mt-2" id="revisionForm">
+                        <div class="card card-body">
+                            <form action="/staff/requests/{{ req.id }}/status" method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="status" value="needs_revision">
+                                <div class="mb-3">
+                                    <label class="form-label small">差し戻しの理由・修正指示（必須）</label>
+                                    <textarea name="comment" class="form-control" rows="3" required></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-warning btn-sm w-100">差し戻しを実行</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    {% if req.status != 'pending' and req.status != 'checked' and req.status != 'needs_revision' %}
+                    <form action="/staff/requests/{{ req.id }}/status" method="post" class="mt-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="status" value="pending">
+                        <button type="submit" class="btn btn-link btn-sm text-muted">未提出に戻す</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>提出履歴</span>
+                <span class="badge bg-secondary">{{ req.submissions.count() }} 件</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="list-group list-group-flush">
+                    {% for sub in req.submissions.order_by(Submission.created_at.desc()) %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="mb-0">{{ sub.submitted_by_name }} による提出</h6>
+                            <small class="text-muted">{{ sub.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                        </div>
+                        {% if sub.text_body %}
+                        <div class="p-2 mb-2 bg-light border rounded">{{ sub.text_body | replace('\n', '<br>') | safe }}</div>
+                        {% endif %}
+                        {% if sub.file_path %}
+                        <div class="d-flex align-items-center">
+                            <i class="bi bi-file-earmark-arrow-down me-2"></i>
+                            <a href="/staff/submissions/{{ sub.id }}/download" class="btn btn-sm btn-outline-success">
+                                ファイルをダウンロード ({{ sub.orig_filename }})
+                            </a>
+                            <span class="ms-2 text-muted small">{{ (sub.file_size / 1024) | round(1) }} KB</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                    {% if not req.submissions %}
+                    <div class="p-4 text-center text-muted">まだ提出物はありません</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="card mt-4">
+            <div class="card-header bg-light">修正指示・メッセージ履歴</div>
+            <div class="card-body p-0">
+                <div class="list-group list-group-flush">
+                    {% for comm in req.revision_comments.order_by(RevisionComment.created_at.desc()) %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="badge bg-warning text-dark">修正指示</span>
+                            <small class="text-muted">{{ comm.created_at.strftime('%Y-%m-%d %H:%M') }} (担当: {{ comm.created_by }})</small>
+                        </div>
+                        <div class="text-dark" style="white-space: pre-wrap;">{{ comm.comment_text }}</div>
+                    </div>
+                    {% endfor %}
+
+                    {% for log in req.reminder_logs.order_by(ReminderLog.created_at.desc()) %}
+                    <div class="list-group-item bg-light-subtle">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="badge bg-info text-dark">リマインド送信</span>
+                            <small class="text-muted">{{ log.created_at.strftime('%Y-%m-%d %H:%M') }} (担当: {{ log.staff_user.display_name }})</small>
+                        </div>
+                        <div class="text-muted small" style="white-space: pre-wrap;">{{ log.message_snapshot }}</div>
+                    </div>
+                    {% endfor %}
+
+                    {% if not req.revision_comments and not req.reminder_logs %}
+                    <div class="p-4 text-center text-muted">メッセージ履歴はありません</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
