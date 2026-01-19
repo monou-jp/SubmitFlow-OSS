@@ -14,7 +14,7 @@
 <body>
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
         <div class="container">
-            <a class="navbar-brand" href="{{ url_home }}">SubmitFlow</a>
+            <a class="navbar-brand" href="/">SubmitFlow</a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
                 <span class="navbar-toggler-icon"></span>
             </button>
@@ -56,6 +56,12 @@
             </div>
         </div>
     </nav>
+    
+    {% if demo_mode %}
+    <div class="alert alert-warning text-center mb-0" style="border-radius: 0;">
+        <strong>デモモード:</strong> 現在、読み取り専用モードで動作しています。データの保存や変更はできません。システム詳細はこちら(<a href="https://monou.jp" target="_blank">https://monou.jp</a>)
+    </div>
+    {% endif %}
 
     <div class="container main-content">
         {% block content %}{% endblock %}

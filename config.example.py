@@ -28,6 +28,7 @@ ALLOWED_EXTENSIONS = {
 
 # Development
 DEBUG = False
+DEMO_MODE = False  # Set to True for read-only demo site
 
 # 権限設定
 RESTRICT_STAFF_TO_ASSIGNED_PROJECTS = False

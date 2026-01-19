@@ -1,11 +1,13 @@
+#!/usr/local/bin/python3
+
 import os
 import logging
-from bottle import Bottle, redirect, static_file, run, jinja2_view, request, TEMPLATE_PATH
-from config import BASE_DIR, DEBUG, LOG_PATH
+from bottle import Bottle, redirect, static_file, run, jinja2_view, request, TEMPLATE_PATH, response, abort
+from config import BASE_DIR, DEBUG, LOG_PATH, DEMO_MODE
 
 # Template lookup path
 TEMPLATE_PATH.insert(0, os.path.join(BASE_DIR, 'templates'))
-from models import init_db
+from models import init_db, DemoModeError
 from routes_staff import staff_app
 from routes_client import client_app
 
@@ -19,6 +21,23 @@ logger = logging.getLogger(__name__)
 
 app = Bottle()
 
+# Demo mode hook
+@app.hook('before_request')
+def block_write_methods():
+    if DEMO_MODE:
+        if request.method in ['POST', 'PUT', 'DELETE', 'PATCH']:
+            # Allow login since it's needed for the demo
+            if request.path in ['/staff/login', '/client/login']:
+                return
+            
+            # For JSON/API requests
+            if request.is_xhr or 'application/json' in request.headers.get('Accept', ''):
+                response.status = 403
+                return {"error": "Demo mode: Data modification is not allowed."}
+            
+            # For regular form submissions
+            abort(403, "デモモードのため、データの作成・更新・削除は制限されています。")
+
 # Mount sub-apps
 app.mount('/staff', staff_app)
 app.mount('/client', client_app)
@@ -31,7 +50,7 @@ def server_static(filename):
 @app.route('/')
 @jinja2_view('index.html')
 def index():
-    return {}
+    return {'demo_mode': DEMO_MODE}
 
 @app.route('/api/version')
 def api_version():
@@ -47,14 +66,17 @@ def api_version():
 @client_app.error(403)
 @jinja2_view('error.html')
 def error403(error):
-    return {'status': 403, 'message': 'アクセス権限がありません。'}
+    message = 'アクセス権限がありません。'
+    if DEMO_MODE and "デモモード" in str(error.body):
+        message = error.body
+    return {'status': 403, 'message': message, 'demo_mode': DEMO_MODE}
 
 @app.error(404)
 @staff_app.error(404)
 @client_app.error(404)
 @jinja2_view('error.html')
 def error404(error):
-    return {'status': 404, 'message': 'ページが見つかりません。'}
+    return {'status': 404, 'message': 'ページが見つかりません。', 'demo_mode': DEMO_MODE}
 
 @app.error(500)
 @staff_app.error(500)
@@ -62,7 +84,7 @@ def error404(error):
 @jinja2_view('error.html')
 def error500(error):
     logger.error(f"500 Error: {error.exception}", exc_info=True)
-    return {'status': 500, 'message': 'サーバー内部エラーが発生しました。システム管理者に連絡してください。'}
+    return {'status': 500, 'message': 'サーバー内部エラーが発生しました。システム管理者に連絡してください。', 'demo_mode': DEMO_MODE}
 
 if __name__ == '__main__':
     # Initialize DB if not exists

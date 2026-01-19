@@ -1,12 +1,31 @@
 import datetime
 from peewee import *
-from config import DB_PATH
+from config import DB_PATH, DEMO_MODE
 
 db = SqliteDatabase(DB_PATH)
+
+class DemoModeError(Exception):
+    pass
 
 class BaseModel(Model):
     class Meta:
         database = db
+
+    def save(self, *args, **kwargs):
+        import config
+        if config.DEMO_MODE and not isinstance(self, (LoginAttempt, StaffUser)):
+            # We allow initial setup or specific tables if needed, 
+            # but generally block all saves in demo mode.
+            # However, for demo, we might want to allow login attempts logs?
+            # We allow LoginAttempt for rate limiting even in demo mode.
+            raise DemoModeError("Demo mode: Data modification is not allowed.")
+        return super(BaseModel, self).save(*args, **kwargs)
+
+    def delete_instance(self, *args, **kwargs):
+        import config
+        if config.DEMO_MODE and not isinstance(self, LoginAttempt):
+            raise DemoModeError("Demo mode: Data deletion is not allowed.")
+        return super(BaseModel, self).delete_instance(*args, **kwargs)
 
 class StaffUser(BaseModel):
     username = CharField(unique=True)

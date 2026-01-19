@@ -13,6 +13,16 @@
                 {% if error %}
                     <div class="alert alert-danger">{{ error }}</div>
                 {% endif %}
+                
+                {% if demo_mode %}
+                    <div class="alert alert-info small">
+                        <strong>デモ用アカウント:</strong><br>
+                        【管理者】 admin / admin_pass_1234<br>
+                        【スタッフ】 staff1 / staff_pass_1234<br>
+                        【クライアント】 user1@example.com / user_pass_1234
+                    </div>
+                {% endif %}
+
                 <form action="{{ login_path }}" method="post">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <div class="mb-3">

@@ -7,7 +7,7 @@ from auth import (
     require_client, check_csrf, get_csrf_token, verify_password, set_session,
     clear_session, is_login_locked, record_login_attempt
 )
-from config import UPLOAD_DIR, MAX_UPLOAD_BYTES, ALLOWED_EXTENSIONS, UI_LABELS
+from config import UPLOAD_DIR, MAX_UPLOAD_BYTES, ALLOWED_EXTENSIONS, UI_LABELS, DEMO_MODE
 
 client_app = Bottle()
 view = jinja2_view
@@ -43,6 +43,7 @@ def client_context(user, **kwargs):
         'today': datetime.date.today(),
         'ui_labels': labels,
         'RevisionComment': RevisionComment,
+        'demo_mode': DEMO_MODE,
         'active_page': kwargs.get('active_page')
     }
     ctx.update(kwargs)
@@ -51,7 +52,7 @@ def client_context(user, **kwargs):
 @client_app.get('/login')
 @view('login.html')
 def login_get():
-    return {'portal_name': 'クライアント様', 'login_path': '/client/login', 'url_home': '/client', 'csrf_token': get_csrf_token()}
+    return {'portal_name': 'クライアント様', 'login_path': '/client/login', 'url_home': '/client', 'csrf_token': get_csrf_token(), 'demo_mode': DEMO_MODE}
 
 @client_app.post('/login')
 @view('login.html')
@@ -61,7 +62,7 @@ def login_post():
     ip_address = request.environ.get('REMOTE_ADDR')
 
     if is_login_locked(username, ip_address):
-        return {'portal_name': 'クライアント様', 'login_path': '/client/login', 'url_home': '/client', 'csrf_token': get_csrf_token(), 'error': 'ログイン試行回数が上限を超えました。しばらく時間をおいてから再度お試しください。'}
+        return {'portal_name': 'クライアント様', 'login_path': '/client/login', 'url_home': '/client', 'csrf_token': get_csrf_token(), 'error': 'ログイン試行回数が上限を超えました。しばらく時間をおいてから再度お試しください。', 'demo_mode': DEMO_MODE}
 
     user = None
     try:
@@ -72,13 +73,13 @@ def login_post():
 
     if user and verify_password(password, user.password_hash):
         if not user.is_active:
-            return {'portal_name': 'クライアント様', 'login_path': '/client/login', 'url_home': '/client', 'csrf_token': get_csrf_token(), 'error': 'このアカウントは無効化されています'}
+            return {'portal_name': 'クライアント様', 'login_path': '/client/login', 'url_home': '/client', 'csrf_token': get_csrf_token(), 'error': 'このアカウントは無効化されています', 'demo_mode': DEMO_MODE}
         record_login_attempt(username, ip_address, True)
         set_session(user.id, 'client')
         redirect('/client')
 
     record_login_attempt(username, ip_address, False)
-    return {'portal_name': 'クライアント様', 'login_path': '/client/login', 'url_home': '/client', 'csrf_token': get_csrf_token(), 'error': 'ユーザー名またはパスワードが違います'}
+    return {'portal_name': 'クライアント様', 'login_path': '/client/login', 'url_home': '/client', 'csrf_token': get_csrf_token(), 'error': 'ユーザー名またはパスワードが違います', 'demo_mode': DEMO_MODE}
 
 @client_app.get('/logout')
 def logout():
