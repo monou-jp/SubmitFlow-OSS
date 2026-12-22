@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}アカウント設定 - SubmitFlow{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <h2 class="mb-4">アカウント設定</h2>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white">アカウント情報</div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">ユーザー名</dt>
+                    <dd class="col-sm-8">{{ user.username }}</dd>
+                    <dt class="col-sm-4">表示名</dt>
+                    <dd class="col-sm-8">{{ user.display_name }}</dd>
+                    {% if is_staff %}
+                    <dt class="col-sm-4">ロール</dt>
+                    <dd class="col-sm-8">{{ '管理者' if user.role == 'staff_admin' else '担当者' }}</dd>
+                    {% else %}
+                    <dt class="col-sm-4">所属</dt>
+                    <dd class="col-sm-8">{{ user.org.name }}</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">パスワード変更</div>
+            <div class="card-body">
+                <form action="{{ account_path }}/password" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <div class="mb-3">
+                        <label class="form-label" for="current_password">現在のパスワード</label>
+                        <input type="password" name="current_password" id="current_password" class="form-control" required autocomplete="current-password">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="new_password">新しいパスワード</label>
+                        <input type="password" name="new_password" id="new_password" class="form-control" required minlength="12" autocomplete="new-password">
+                        <div class="form-text">12文字以上で、英大文字・英小文字・数字をすべて含めてください。</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="new_password_confirm">新しいパスワード（確認）</label>
+                        <input type="password" name="new_password_confirm" id="new_password_confirm" class="form-control" required minlength="12" autocomplete="new-password">
+                    </div>
+                    <p class="small text-muted">変更すると、他の端末でのログイン状態は解除されます。</p>
+                    <button type="submit" class="btn btn-primary">パスワードを変更する</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -122,7 +122,7 @@
     <!-- Hero Section -->
     <header class="hero-section">
         <div class="container">
-            <h1 class="hero-title">SubmitFlow v1.0</h1>
+            <h1 class="hero-title">SubmitFlow v1.1</h1>
             <p class="hero-subtitle">Web制作、教育現場、社内手続まで。<br>「クライアント様からの素材提出」を劇的にシンプルにする自立型管理システム</p>
             <div class="mt-4">
                 <a href="#install" class="btn btn-light btn-lg px-5 py-3 fw-bold rounded-pill shadow">今すぐ導入する</a>
@@ -384,8 +384,8 @@
                     <div class="mb-5">
                         <h4>1. 必要要件</h4>
                         <ul>
-                            <li>Python 3.7以上</li>
-                            <li>SQLite3（標準搭載）</li>
+                            <li>Python 3.9以上</li>
+                            <li>SQLite3（Python に標準搭載）</li>
                         </ul>
                     </div>
 
@@ -395,28 +395,27 @@
                         <div class="code-block">
                             git clone https://github.com/monou-jp/SubmitFlow-OSS.git<br>
                             cd SubmitFlow-OSS<br>
-                            pip install bottle peewee jinja2 itsdangerous
+                            pip install -r requirements.txt
                         </div>
                     </div>
 
                     <div class="mb-5">
-                        <h4>3. 設定</h4>
-                        <p><code>config.example.py</code> を <code>config.py</code> にコピーし、秘密鍵を設定します。</p>
+                        <h4>3. 初期化</h4>
+                        <p>設定ファイル（秘密鍵は自動生成）とデータベースを作成し、管理者アカウントを作成します。</p>
                         <div class="code-block">
-                            cp config.example.py config.py
+                            python manage.py init<br>
+                            python manage.py create-admin --username admin --display-name "管理者"
                         </div>
-                        <p class="mt-2 small text-danger"><i class="fas fa-exclamation-triangle me-1"></i> <code>SECRET_KEY</code> と <code>PASSWORD_SALT</code> は必ず独自の文字列に変更してください。</p>
                     </div>
 
                     <div class="mb-5">
-                        <h4>4. 初期化・起動</h4>
-                        <p>データベースを初期化し、管理者アカウントを作成してサーバーを起動します。</p>
+                        <h4>4. 起動</h4>
                         <div class="code-block">
-                            python manage.py init-db<br>
-                            python manage.py create-admin --username admin --display-name "管理者" --password "your_strong_password"<br>
-                            python index.py
+                            python manage.py runserver
                         </div>
-                        <p class="mt-2"><code>http://localhost:8088/staff/login</code> にアクセスしてログインしてください。</p>
+                        <p class="mt-2"><code>http://127.0.0.1:8088/</code> にアクセスしてログインしてください。</p>
+                        <p class="small text-muted">Docker・CGI（レンタルサーバー）・本番環境への設置方法は
+                            <a href="https://github.com/monou-jp/SubmitFlow-OSS/blob/main/docs/installation.md" target="_blank" rel="noopener">インストールガイド</a>をご覧ください。</p>
                     </div>
                 </div>
             </div>

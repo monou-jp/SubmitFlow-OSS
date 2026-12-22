@@ -1,70 +1,48 @@
-import os
+# SubmitFlow 設定ファイル
+#
+# `python manage.py init` を実行すると、このファイルを元に config.py が生成され、
+# SECRET_KEY にランダムな値が自動で設定されます。手動でコピーする場合は
+#   python -c "import secrets; print(secrets.token_urlsafe(48))"
+# で生成した値を SECRET_KEY に設定してください。
+#
+# ここに書いていない項目は submitflow/settings.py の既定値が使われます。
+# 設定できる項目の一覧は docs/configuration.md を参照してください。
+# config.py には秘密情報が含まれるため、Git にコミットしたり Web 公開したりしないでください。
 
-# Base directory
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# --- セキュリティ（必須） -----------------------------------------------------
+SECRET_KEY = "__GENERATE_ME__"
 
-# Security
-# 重要：本番稼働時は必ずランダムな長い文字列に変更してください
-SECRET_KEY = "change-this-to-a-very-secret-string"  # itsdangerous & cookie signing
-PASSWORD_SALT = "another-secret-salt"
-SESSION_LIFETIME = 8 * 3600  # 8時間
-LOGIN_LIMIT_ATTEMPTS = 5      # 同一IPまたはユーザーIDでの失敗許容回数
-LOGIN_LIMIT_WINDOW = 15 * 60  # ロックアウト期間（秒）
+# --- 公開URL -----------------------------------------------------------------
+# 催促メール文面に載せる提出URLのベース。例: "https://submit.example.com"
+BASE_URL = ""
 
-# Database
-DB_PATH = os.path.join(BASE_DIR, "data", "app.db")
-LOG_DIR = os.path.join(BASE_DIR, "data", "logs")
-LOG_PATH = os.path.join(LOG_DIR, "app.log")
+# --- 動作モード ----------------------------------------------------------------
+DEBUG = False          # True にするとエラー詳細の表示・自動リロードが有効になります（本番では False）
+DEMO_MODE = False      # True にすると読み取り専用のデモサイトになります
 
-# Uploads
-UPLOAD_DIR = os.path.join(BASE_DIR, "data", "uploads")
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB
-ALLOWED_EXTENSIONS = {
-    'image': ['.jpg', '.jpeg', '.png', '.gif', '.svg'],
-    'pdf': ['.pdf'],
-    'text': ['.txt', '.md', '.csv'],
-    'other': ['.zip', '.rar', '.7z', '.pdf', '.docx', '.xlsx']
-}
-
-# Development
-DEBUG = False
-DEMO_MODE = False  # Set to True for read-only demo site
-
-# 権限設定
+# --- 権限 ---------------------------------------------------------------------
+# True にすると、担当者(staff_member)は割り当てられた案件のみ閲覧・操作できます
 RESTRICT_STAFF_TO_ASSIGNED_PROJECTS = False
 
-# 文言カスタマイズ（初期値）
-UI_LABELS = {
-    "request_list_title": "提出依頼一覧",
-    "required_label": "必須",
-    "optional_label": "任意",
-    "status_pending": "未提出",
-    "status_submitted": "提出済",
-    "status_needs_revision": "要修正",
-    "status_checked": "確認済",
-    "material_label": "素材・原稿",
-}
+# --- アップロード ---------------------------------------------------------------
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB
+# ALLOWED_EXTENSIONS = {
+#     'image': ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg'],
+#     'pdf': ['.pdf'],
+#     'text': ['.txt', '.md', '.csv'],
+#     'other': ['.zip', '.7z', '.rar', '.docx', '.xlsx', '.pptx', '.ai', '.psd', '.eps'],
+# }
 
-# 催促設定
+# --- データ保存先 ----------------------------------------------------------------
+# 既定ではプロジェクト直下の data/ に DB・アップロードファイル・ログ・バックアップを保存します。
+# CGI で公開ディレクトリ内に設置する場合は、公開ディレクトリの外を指定することを推奨します。
+# DATA_DIR = "/home/youruser/submitflow-data"
+
+# --- リバースプロキシ ----------------------------------------------------------------
+# nginx 等の背後で動かす場合に True にすると X-Forwarded-For / X-Forwarded-Proto を信頼します。
+TRUST_PROXY_HEADERS = False
+
+# --- 催促 ---------------------------------------------------------------------
 REMIND_SOON_DAYS = 3
-REMINDER_TEMPLATE_TEXT = """【催促】素材提出のお願い（{project_name}）
-
-{client_name}様
-
-お世話になっております。
-以下の素材の提出期限が近づいている、もしくは過ぎております。
-ご確認のほど、よろしくお願いいたします。
-
-■対象素材
-{request_title}
-期限: {due_date}
-
-■提出URL
-{submit_url}
-
-以上、よろしくお願いいたします。"""
-
-# ディレクトリの自動作成
-os.makedirs(os.path.join(BASE_DIR, "data"), exist_ok=True)
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(LOG_DIR, exist_ok=True)
+# 利用できる差し込み項目: {project_name} {client_name} {request_title} {due_date} {submit_url}
+# REMINDER_TEMPLATE_TEXT = """..."""

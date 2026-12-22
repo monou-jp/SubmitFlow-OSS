@@ -1,0 +1,39 @@
+{# 提出依頼の入力欄（作成・編集で共用）。r が None のときは新規作成 #}
+{% set kind_labels = {'image': '画像', 'text': 'テキスト（フォーム入力）', 'pdf': 'PDF', 'other': 'その他ファイル'} %}
+<div class="mb-3">
+    <label class="form-label">素材名 (Title)</label>
+    <input type="text" name="title" class="form-control" required maxlength="200" value="{{ r.title if r else '' }}" placeholder="例: ロゴデータ、会社紹介文">
+</div>
+<div class="mb-3">
+    <label class="form-label">説明 (Description)</label>
+    <textarea name="description" class="form-control" rows="4" required placeholder="クライアントへの依頼文を入力してください">{{ r.description if r else '' }}</textarea>
+</div>
+<div class="mb-3">
+    <label class="form-label">種別 (Kind)</label>
+    <select name="kind" class="form-select" required>
+        {% for k in kinds %}
+        <option value="{{ k }}" {% if r and r.kind == k %}selected{% endif %}>{{ kind_labels.get(k, k) }}</option>
+        {% endfor %}
+    </select>
+    <div class="form-text">「テキスト」はクライアントがフォームに直接入力します。それ以外はファイルのアップロードになります。</div>
+</div>
+<div class="mb-3">
+    <label class="form-label">推奨形式 (Desired Format)</label>
+    <input type="text" name="desired_format" class="form-control" maxlength="200" value="{{ r.desired_format or '' if r else '' }}" placeholder="例: PNG/AI、1000文字程度">
+</div>
+<div class="mb-3">
+    <label class="form-label">参考URL (Reference URL)</label>
+    <input type="url" name="reference_url" class="form-control" maxlength="1000" value="{{ r.reference_url or '' if r else '' }}" placeholder="https://...">
+</div>
+<div class="mb-3">
+    <label class="form-label">提出期限 (Due Date)</label>
+    <input type="date" name="due_date" class="form-control" value="{{ r.due_date or '' if r else '' }}">
+</div>
+<div class="mb-3 form-check">
+    <input type="checkbox" name="is_required" value="1" class="form-check-input" id="reqCheck{{ r.id if r else 'New' }}" {% if not r or r.is_required %}checked{% endif %}>
+    <label class="form-check-label" for="reqCheck{{ r.id if r else 'New' }}">必須項目にする</label>
+</div>
+<div class="mb-3">
+    <label class="form-label">内部メモ (Internal Note)</label>
+    <textarea name="internal_note" class="form-control" rows="2" placeholder="制作側のみ閲覧可能なメモ">{{ r.internal_note or '' if r else '' }}</textarea>
+</div>

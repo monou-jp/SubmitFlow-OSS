@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>案件管理</h2>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newProjectModal">新規案件登録</button>
+</div>
+
+<div class="table-responsive bg-white shadow-sm rounded">
+    <table class="table table-hover mb-0">
+        <thead class="table-light">
+            <tr>
+                <th>案件名</th>
+                <th>クライアント</th>
+                <th>登録日</th>
+                <th>リクエスト数</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in projects %}
+            <tr>
+                <td>{{ p.name }}</td>
+                <td>{{ p.org.name }}</td>
+                <td>{{ p.created_at.strftime('%Y-%m-%d') }}</td>
+                <td>{{ p.requests.count() }}</td>
+                <td>
+                    <a href="/staff/projects/{{ p.id }}" class="btn btn-sm btn-outline-primary">詳細・リクエスト</a>
+                </td>
+            </tr>
+            {% endfor %}
+            {% if not projects.count() %}
+            <tr><td colspan="5" class="text-center p-4">案件がありません</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+
+<!-- New Project Modal -->
+<div class="modal fade" id="newProjectModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/staff/projects/new" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="modal-header">
+                    <h5 class="modal-title">新規案件登録</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">案件名</label>
+                        <input type="text" name="name" class="form-control" required maxlength="200">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">説明（任意・クライアントにも表示されます）</label>
+                        <textarea name="description" class="form-control" rows="3"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">クライアント組織</label>
+                        <select name="org_id" class="form-select" required>
+                            <option value="">選択してください</option>
+                            {% for org in orgs %}
+                            <option value="{{ org.id }}">{{ org.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
+                    <button type="submit" class="btn btn-primary">登録</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

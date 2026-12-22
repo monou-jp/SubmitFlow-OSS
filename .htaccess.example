@@ -1,0 +1,32 @@
+# SubmitFlow を Apache の CGI として公開ディレクトリに設置する場合の .htaccess 例
+# このファイルを .htaccess にリネームして、SubmitFlow を設置したディレクトリに置いてください。
+# ※ サーバーによっては AddHandler / Options の記述が不要、または禁止されている場合があります。
+
+# index.py を CGI として実行
+Options +ExecCGI -Indexes
+AddHandler cgi-script .py
+DirectoryIndex index.py
+
+# index.py 以外の .py（config.py など）や管理用ファイルへのアクセスを禁止
+<FilesMatch "\.(py|pyc|db|log|md|txt|example|toml|yml|yaml|cfg|ini|sh)$">
+    Require all denied
+</FilesMatch>
+<Files "index.py">
+    Require all granted
+</Files>
+
+# data/ submitflow/ tests/ などのディレクトリへの直接アクセスを禁止
+RedirectMatch 404 ^/(.*/)?(data|submitflow|tests|docs|backups|\.git)(/|$)
+
+# きれいなURLでアクセスできるようにする（/staff/ → index.py/staff/）
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^(.*)$ index.py/$1 [QSA,L]
+</IfModule>
+
+# HTTPS を強制する場合（推奨）
+# <IfModule mod_rewrite.c>
+#     RewriteCond %{HTTPS} off
+#     RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]
+# </IfModule>

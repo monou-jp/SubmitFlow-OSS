@@ -1,0 +1,4 @@
+bottle>=0.13,<0.14
+peewee>=3.15
+Jinja2>=3.0
+itsdangerous>=2.0

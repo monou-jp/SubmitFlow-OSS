@@ -1,0 +1,23 @@
+# 使い方:
+#   1. .env ファイルに SUBMITFLOW_SECRET_KEY=<ランダムな長い文字列> を書く
+#        python -c "import secrets; print('SUBMITFLOW_SECRET_KEY=' + secrets.token_urlsafe(48))" > .env
+#   2. docker compose up -d
+#   3. docker compose exec submitflow python manage.py create-admin --username admin --display-name "管理者"
+#   4. http://localhost:8088/ にアクセス
+services:
+  submitflow:
+    build: .
+    ports:
+      - "8088:8088"
+    environment:
+      SUBMITFLOW_SECRET_KEY: ${SUBMITFLOW_SECRET_KEY:?SUBMITFLOW_SECRET_KEY を .env に設定してください}
+      # 公開URL（催促文面に使われます）
+      SUBMITFLOW_BASE_URL: ${SUBMITFLOW_BASE_URL:-http://localhost:8088}
+      # HTTPS 終端のリバースプロキシの背後で動かす場合は true
+      SUBMITFLOW_TRUST_PROXY_HEADERS: ${SUBMITFLOW_TRUST_PROXY_HEADERS:-false}
+    volumes:
+      - submitflow-data:/data
+    restart: unless-stopped
+
+volumes:
+  submitflow-data:

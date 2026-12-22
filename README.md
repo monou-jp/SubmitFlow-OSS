@@ -1,82 +1,133 @@
-# SubmitFlow v1.0
+# SubmitFlow
 
-SubmitFlow は、Web制作やデザイン業務における「クライアント様からの素材・原稿提出」を効率化・管理するための、シンプルで自立型の管理システムです。
+[![tests](https://github.com/monou-jp/SubmitFlow-OSS/actions/workflows/tests.yml/badge.svg)](https://github.com/monou-jp/SubmitFlow-OSS/actions/workflows/tests.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-## 特徴
+SubmitFlow は、Web制作やデザイン業務などで発生する「クライアント様からの素材・原稿の提出」を、依頼・提出・確認・差し戻し・回収まで一元管理するための、軽量なセルフホスト型 Web アプリケーションです。
 
-- **外部依存なし**: Python標準ライブラリと最小限のライブラリ（Bottle, Peewee, Jinja2, itsdangerous）で動作します。
-- **CGI対応**: レンタルサーバーなどのCGI環境でも動作可能です。
-- **セキュリティ**: 署名付きクッキー、CSRF対策、レート制限、セッション有効期限、パスワードポリシー、アップロード制限などを備えています。
-- **管理機能**: 提出状況の可視化、ZIP一括ダウンロード、CSV/HTML書き出し、催促管理、担当者割当、文言カスタマイズ。
+- 依頼側（制作担当者）は、案件ごとに「ロゴデータ」「代表挨拶文」などの提出依頼を作成します。
+- クライアント様は専用ポータルにログインし、依頼ごとにファイルやテキストを提出します。
+- 担当者は提出物を確認して「確認済み」または「差し戻し（コメント付き）」にし、揃った素材を ZIP で一括ダウンロードします。
 
-## 必要要件
+![管理画面](docs/asset/img/ss_admin.png)
 
-- Python 3.7+
-- SQLite3（標準搭載）
-- 依存ライブラリ: `bottle`, `peewee`, `jinja2`, `itsdangerous`
+## 主な機能
 
-## クイックスタート（開発用起動）
+| 分類 | 機能 |
+| --- | --- |
+| 依頼管理 | 案件・提出依頼の作成／編集／削除、並び替え、期限、必須／任意、推奨形式、参考URL、内部メモ |
+| 提出 | ファイルアップロード（拡張子・サイズ制限）、テキスト提出、再提出、提出履歴、提出ファイルの再ダウンロード |
+| 確認 | 確認済み／差し戻し（修正指示コメント）／未提出に戻す、期限超過・期限間近の可視化 |
+| 催促 | 催促対象の一覧、催促文面の自動生成とコピー、催促履歴の記録 |
+| 出力 | 最新提出物の ZIP 一括ダウンロード、CSV 出力（Excel 対応）、印刷用 HTML |
+| ユーザー | 管理者／担当者の 2 ロール、担当案件の割り当て（担当外の案件を非表示にする設定あり）、クライアント組織とユーザー管理、パスワード変更・再設定 |
+| 運用 | 表示文言のカスタマイズ、バックアップ／リストア、デモ（読み取り専用）モード |
+| セキュリティ | CSRF 対策、XSS 対策（自動エスケープ）、署名付きセッション、ログイン試行回数制限、パスワードポリシー、PBKDF2 によるパスワードハッシュ |
 
-1. **リポジトリの準備**
-   ```bash
-   git clone https://github.com/monou-jp/SubmitFlow-OSS.git
-   cd SubmitFlow-OSS
-   ```
+## 動作環境
 
-2. **ライブラリのインストール**
-   ```bash
-   pip install bottle peewee jinja2 itsdangerous
-   ```
+- Python 3.9 以上
+- SQLite 3（Python に標準で同梱）
+- 依存ライブラリ: [Bottle](https://bottlepy.org/), [peewee](https://docs.peewee-orm.com/), [Jinja2](https://jinja.palletsprojects.com/), [itsdangerous](https://itsdangerous.palletsprojects.com/)（`requirements.txt`）
 
-3. **設定の作成**
-   `config.example.py` を `config.py` にコピーし、必要に応じて編集します。
-   特に `SECRET_KEY` と `PASSWORD_SALT` は必ず独自の長い文字列に変更してください。
+開発用サーバー、レンタルサーバーなどの **CGI**、**WSGI サーバー**（waitress / gunicorn など）、**Docker** のいずれでも動作します。
 
-4. **初期化と管理者作成**
-   ```bash
-   python manage.py init-db
-   python manage.py create-admin --username admin --display-name "管理者" --password "your_strong_password"
-   ```
-   ※パスワードは12文字以上である必要があります。
+## クイックスタート（ローカルで試す）
 
-5. **サーバー起動**
-   ```bash
-   python index.py
-   ```
-   `http://localhost:8088` にアクセスしてください。
-
-## CGIでの設置方法（例）
-
-1. `data/` ディレクトリと `data/uploads/`, `data/logs/` ディレクトリに書き込み権限を付与します。
-2. `dev.flag` を削除しCGIとして起動するように設定します。
-
-## バックアップとリストア
-
-### バックアップ
-以下のコマンドを実行すると、`backups/` ディレクトリに日付ごとのDBとアップロードファイルのZIPが保存されます。
 ```bash
-python manage.py backup
+git clone https://github.com/monou-jp/SubmitFlow-OSS.git
+cd SubmitFlow-OSS
+
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# config.py の生成（SECRET_KEY は自動生成されます）とデータベースの初期化
+python manage.py init
+
+# 管理者ユーザーの作成（パスワードは対話入力。12文字以上・英大文字/英小文字/数字を含む）
+python manage.py create-admin --username admin --display-name "管理者"
+
+# 開発用サーバーの起動
+python manage.py runserver
 ```
 
-### リストア
-バックアップディレクトリを指定して復元します（現在のデータは上書きされます）。
+ブラウザで <http://127.0.0.1:8088/> を開き、「制作ポータルへ」から作成した管理者でログインします。
+
+### デモデータで試す
+
 ```bash
-python manage.py restore --from backups/20260116_100000
+python manage.py seed      # ⚠ 既存のデータはすべて削除されます
 ```
 
-## 主要なフロー
+| ポータル | ユーザー名 | パスワード |
+| --- | --- | --- |
+| 制作担当者（管理者） | `admin` | `admin_pass_1234` |
+| 制作担当者（担当者） | `staff1` | `staff_pass_1234` |
+| クライアント | `user1@example.com` | `user_pass_1234` |
 
-1. **管理者**: `staff/login` からログインし、クライアント企業、担当スタッフ、案件を作成します。
-2. **スタッフ**: 案件内に「提出リクエスト（ロゴ、原稿など）」を作成します。
-3. **クライアント**: 送信されたURLまたは `client/login` からログインし、素材をアップロードします。
-4. **スタッフ**: 提出物を確認し、「承認」または「差し戻し（コメント付き）」を行います。
-5. **完了**: 全素材が揃ったら、ZIPで一括ダウンロードして業務に使用します。
+デモデータのパスワードは公開されているため、本番環境では `seed` を実行しないでください。
 
-## セキュリティ上の注意点
+### Docker で試す
 
-- **公開範囲**: 重要な機密を扱う場合は、SSL(HTTPS)環境での運用を強く推奨します。
-- **Config保護**: `config.py` は公開リポジトリに含めないでください。
-- **バックアップ保護**: `backups/` ディレクトリは Web 経由でアクセスできない場所に配置するか、アクセス制限をかけてください。
+```bash
+python -c "import secrets; print('SUBMITFLOW_SECRET_KEY=' + secrets.token_urlsafe(48))" > .env
+docker compose up -d
+docker compose exec submitflow python manage.py create-admin --username admin --display-name "管理者"
+```
+
+<http://localhost:8088/> を開きます。データは Docker ボリューム `submitflow-data` に保存されます。
+
+## 使い方の流れ
+
+1. **管理者**が「クライアント管理」でクライアント組織と、その組織のログインユーザーを作成します。
+2. 「案件管理」で案件を作成し、案件詳細から**提出依頼**（素材名・説明・種別・期限など）を追加します。
+3. **クライアント様**に `/client/login` のURLとログイン情報を伝えます。クライアント様は依頼ごとにファイルまたはテキストを提出します。
+4. **担当者**は提出物を確認し「確認済みにする」または「差し戻す」を選びます。差し戻しコメントはクライアント様の画面に表示されます。
+5. 期限が近い・過ぎた依頼は「リマインド」画面に表示されます。催促文面をコピーしてメール等で送り、「済」を押すと履歴に残ります。
+6. 素材が揃ったら、案件詳細の「ZIP一括ダウンロード」で回収します。
+
+詳しくは [運用ガイド](docs/usage.md) を参照してください。
+
+## ドキュメント
+
+| ドキュメント | 内容 |
+| --- | --- |
+| [docs/installation.md](docs/installation.md) | インストールと本番環境への設置（CGI / WSGI + リバースプロキシ / Docker）、アップデート手順 |
+| [docs/configuration.md](docs/configuration.md) | 設定項目と環境変数の一覧 |
+| [docs/usage.md](docs/usage.md) | 画面ごとの使い方、権限、管理コマンド、バックアップ |
+| [SECURITY.md](SECURITY.md) | 脆弱性の報告方法、セキュリティ設計、本番運用チェックリスト |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 開発環境とテストの実行方法 |
+| [CHANGELOG.md](CHANGELOG.md) | 変更履歴（v1.0 からのアップデート時の注意を含む） |
+
+## ディレクトリ構成
+
+```
+SubmitFlow-OSS/
+├── index.py              # エントリーポイント（CGI / 開発用サーバー）
+├── wsgi.py               # WSGI サーバー用エントリーポイント
+├── manage.py             # 管理コマンド（初期化・ユーザー作成・バックアップなど）
+├── config.example.py     # 設定ファイルの雛形（config.py にコピーして使う）
+├── requirements.txt
+├── submitflow/           # アプリケーション本体
+│   ├── app.py            #   アプリの組み立て・エラーハンドラー・セキュリティヘッダー
+│   ├── settings.py       #   設定の既定値と読み込み（config.py / 環境変数）
+│   ├── models.py         #   データモデル（peewee / SQLite）
+│   ├── auth.py           #   認証・セッション・CSRF・権限
+│   ├── web.py            #   ルーティング共通のヘルパー
+│   ├── routes_staff.py   #   制作担当者向け画面（/staff/）
+│   ├── routes_client.py  #   クライアント向け画面（/client/）
+│   ├── seed.py           #   デモデータ
+│   └── templates/        #   Jinja2 テンプレート
+├── tests/                # テスト（python -m unittest discover -s tests -t tests）
+├── docs/                 # ドキュメントと紹介ページ（GitHub Pages）
+└── data/                 # 実行時に作成：DB・アップロードファイル・ログ・バックアップ（Git 管理外）
+```
 
 ## ライセンス
-GNU Affero General Public License v3 (AGPL-3.0)
+
+[GNU Affero General Public License v3.0](LICENSE)
+
+SubmitFlow を改変してネットワーク経由でサービスとして提供する場合は、AGPL-3.0 に従い、利用者に対して改変後のソースコードを入手できるようにする必要があります。
+
+導入支援・カスタマイズのご相談は [門王 (monou.jp)](https://monou.jp) までお問い合わせください。

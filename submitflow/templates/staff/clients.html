@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>クライアント（組織）管理</h2>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newClientModal">新規組織登録</button>
+</div>
+
+<div class="row">
+    {% for org in orgs %}
+    <div class="col-md-6 mb-4">
+        <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">{{ org.name }}</h5>
+                <span class="badge bg-secondary">ID: {{ org.id }}</span>
+            </div>
+            <div class="card-body">
+                <h6>所属ユーザー</h6>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#newUserModal{{ org.id }}">クイック追加</button>
+                    <a href="/staff/clients/{{ org.id }}/users" class="btn btn-sm btn-link">ユーザー管理詳細</a>
+                </div>
+                <ul class="list-group list-group-flush mb-3">
+                    {% for u in org.users %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        {{ u.display_name }} ({{ u.username }})
+                    </li>
+                    {% endfor %}
+                    {% if not org.users.count() %}
+                    <li class="list-group-item text-muted">ユーザー未登録</li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- New User Modal -->
+    <div class="modal fade" id="newUserModal{{ org.id }}" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form action="/staff/clients/{{ org.id }}/users/new" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <div class="modal-header">
+                        <h5 class="modal-title">{{ org.name }} にユーザー追加</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">ユーザー名（ログインID）</label>
+                            <input type="text" name="username" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">表示名</label>
+                            <input type="text" name="display_name" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">パスワード (12文字以上・英大文字/英小文字/数字を含む)</label>
+                            <input type="password" name="password" class="form-control" required minlength="12" autocomplete="new-password">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
+                        <button type="submit" class="btn btn-primary">作成</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- New Client Modal -->
+<div class="modal fade" id="newClientModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/staff/clients/new" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="modal-header">
+                    <h5 class="modal-title">新規組織登録</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">組織名</label>
+                        <input type="text" name="name" class="form-control" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
+                    <button type="submit" class="btn btn-primary">登録</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
