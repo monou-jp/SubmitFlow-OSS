@@ -2,6 +2,12 @@
 
 このプロジェクトの主な変更点を記録します。書式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に準拠し、バージョン番号は [Semantic Versioning](https://semver.org/lang/ja/) に従います。
 
+## [1.2.1] - 2026-12-22
+
+### Fixed
+
+- デモモード（`DEMO_MODE = True`）で v1.0 のデータベースを使っている場合に、ログインしても直後にログイン画面に戻されてしまう問題を修正しました。旧形式のパスワードハッシュを自動移行する際、保存できない（デモモード）にもかかわらずメモリ上の値だけが書き換わり、セッションの照合に失敗していました。
+
 ## [1.2.0] - 2026-12-22
 
 画面（UI）を全面的に作り直しました。データベースの変更はありません。
@@ -96,6 +102,7 @@
 
 - 初回リリース
 
+[1.2.1]: https://github.com/monou-jp/SubmitFlow-OSS/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/monou-jp/SubmitFlow-OSS/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/monou-jp/SubmitFlow-OSS/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/monou-jp/SubmitFlow-OSS/releases/tag/v1.0.1

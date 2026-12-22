@@ -95,11 +95,14 @@ def authenticate(model, username, password):
     if not verify_password(password, user.password_hash):
         return None
     if needs_rehash(user.password_hash):
+        old_hash = user.password_hash
         try:
             user.password_hash = hash_password(password)
             user.save()
         except DemoModeError:
-            pass
+            # デモモードでは保存できない。メモリ上の値も元に戻さないと、
+            # 発行するセッションの指紋が DB の値と食い違い、直後にログアウトされてしまう。
+            user.password_hash = old_hash
     return user
 
 

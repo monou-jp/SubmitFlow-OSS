@@ -321,6 +321,21 @@ class TestDemoMode(AppTestCase):
         self.assertIn('デモモード', res.text)
         self.assertEqual(self.client.post('/staff/logout').status_code, 303)
 
+    def test_demo_mode_login_with_legacy_hash(self):
+        """v1.0 のデータベースのままデモモードで動かしても、ログイン状態が保たれること。"""
+        import hashlib
+        salt = b"another-secret-salt"
+        key = hashlib.pbkdf2_hmac('sha256', STRONG_PASSWORD.encode(), salt, 100000)
+        legacy = f"100000${salt.hex()}${key.hex()}"
+        StaffUser.create(username='old', display_name='Old', role='staff_admin', password_hash=legacy)
+        settings.PBKDF2_ITERATIONS = 600000  # 旧ハッシュが再ハッシュ対象になる本番と同じ設定
+        settings.DEMO_MODE = True
+        res = self.client.login('staff', 'old', STRONG_PASSWORD)
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(self.client.get('/staff/').status_code, 200)
+        # デモモードなので DB のハッシュは変わらない
+        self.assertEqual(StaffUser.get(StaffUser.username == 'old').password_hash, legacy)
+
 
 class TestSeed(AppTestCase):
     def test_seed_runs(self):
