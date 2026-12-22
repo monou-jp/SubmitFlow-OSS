@@ -1,33 +1,26 @@
 {% extends "base.html" %}
-
-{% block content %}
-<div class="container py-5">
-    <div class="row justify-content-center">
-        <div class="col-md-8 text-center">
-            <h1 class="display-4 mb-4">SubmitFlow</h1>
-            <p class="lead mb-5">素材・原稿 提出リクエスト管理システム</p>
-            
-            <div class="row g-4">
-                <div class="col-md-6">
-                    <div class="card h-100 shadow-sm">
-                        <div class="card-body">
-                            <h5 class="card-title">制作担当者・管理者</h5>
-                            <p class="card-text text-muted">案件の作成、提出依頼の発行、提出物の確認、エクスポートなどを行います。</p>
-                            <a href="/staff/login" class="btn btn-primary btn-lg w-100">制作ポータルへ</a>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card h-100 shadow-sm border-success">
-                        <div class="card-body">
-                            <h5 class="card-title text-success">クライアント様</h5>
-                            <p class="card-text text-muted">依頼された素材のアップロード、進捗の確認、差し戻しへの対応などを行います。</p>
-                            <a href="/client/login" class="btn btn-success btn-lg w-100">クライアントポータルへ</a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+{% import "_macros.html" as ui with context %}
+{% block body %}
+<div class="auth">
+    <div class="auth-brand">{{ ui.brand('/') }}</div>
+    <div class="auth-title">
+        <h1>素材・原稿の提出ポータル</h1>
+        <p>ご利用のポータルを選択してください</p>
     </div>
+    <div class="portal-cards">
+        <a href="/client/login" class="card card-link portal-card">
+            <span class="portal-icon client">{{ ui.icon('upload-cloud', 'icon-lg') }}</span>
+            <h2>クライアントの方</h2>
+            <p>依頼された素材・原稿の提出、修正依頼の確認はこちらから。</p>
+            <span class="go">ログイン {{ ui.icon('arrow-right', 'icon-sm') }}</span>
+        </a>
+        <a href="/staff/login" class="card card-link portal-card">
+            <span class="portal-icon staff">{{ ui.icon('briefcase', 'icon-lg') }}</span>
+            <h2>制作担当者の方</h2>
+            <p>提出依頼の作成、提出物の確認・差し戻し、回収はこちらから。</p>
+            <span class="go">ログイン {{ ui.icon('arrow-right', 'icon-sm') }}</span>
+        </a>
+    </div>
+    <p class="footer">SubmitFlow v{{ version }}</p>
 </div>
 {% endblock %}

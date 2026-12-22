@@ -1,155 +1,70 @@
-{% extends "base.html" %}
-
+{% extends "layout_staff.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}催促{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2>リマインド対象一覧</h2>
+<div class="page-header">
+    <div>
+        <h1>催促</h1>
+        <p class="subtitle">クライアントの対応待ち（{{ ui_labels.status_pending }}・{{ ui_labels.status_needs_revision }}）の依頼です。文面をコピーしてメール等で送り、「催促済み」を記録します。</p>
+    </div>
 </div>
 
-<div class="card mb-4">
-    <div class="card-header bg-light">
-        <ul class="nav nav-tabs card-header-tabs">
-            <li class="nav-item">
-                <a class="nav-link {% if filter_type == 'all' %}active{% endif %}" href="/staff/reminders?filter=all">すべて</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link {% if filter_type == 'overdue' %}active text-danger font-weight-bold{% endif %}" href="/staff/reminders?filter=overdue">期限超過</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link {% if filter_type == 'soon' %}active text-warning-emphasis{% endif %}" href="/staff/reminders?filter=soon">期限間近 ({{ remind_soon_days }}日以内)</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link {% if filter_type == 'needs_revision' %}active text-warning{% endif %}" href="/staff/reminders?filter=needs_revision">要再提出</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link {% if filter_type == 'pending' %}active{% endif %}" href="/staff/reminders?filter=pending">未提出</a>
-            </li>
-        </ul>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>案件 / 素材</th>
-                        <th>期限 / 状態</th>
-                        <th>最終リマインド</th>
-                        <th>アクション</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for req in requests %}
-                    <tr>
-                        <td>
-                            <div class="fw-bold">{{ req.project.name }}</div>
-                            <div class="text-muted small">{{ req.title }}</div>
-                        </td>
-                        <td>
-                            <div>
-                                {% if req.due_date %}
-                                    <span class="{% if get_due_status(req.due_date, req.status) == 'overdue' %}text-danger fw-bold{% endif %}">
-                                        {{ req.due_date }}
-                                    </span>
-                                {% else %}
-                                    <span class="text-muted small">未設定</span>
-                                {% endif %}
-                            </div>
-                            <div>
-                                {% if req.status == 'pending' %}<span class="badge bg-secondary">未提出</span>
-                                {% elif req.status == 'submitted' %}<span class="badge bg-info">提出済</span>
-                                {% elif req.status == 'checked' %}<span class="badge bg-success">確認済</span>
-                                {% elif req.status == 'needs_revision' %}<span class="badge bg-warning text-dark">要再提出</span>
-                                {% endif %}
-                            </div>
-                        </td>
-                        <td class="small">
-                            {% if req.last_reminder %}
-                                {{ req.last_reminder.created_at.strftime('%Y-%m-%d %H:%M') }}<br>
-                                <span class="text-muted">by {{ req.last_reminder.staff_user.display_name }}</span>
-                            {% else %}
-                                <span class="text-muted">-</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <div class="btn-group">
-                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#msg-{{ req.id }}">
-                                    文面表示
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary copy-btn" data-target="text-{{ req.id }}">
-                                    コピー
-                                </button>
-                                <form action="/staff/requests/{{ req.id }}/remind_mark" method="POST" style="display:inline;">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <button type="submit" class="btn btn-sm btn-primary">済</button>
-                                </form>
-                                <a href="/staff/requests/{{ req.id }}" class="btn btn-sm btn-outline-info">詳細</a>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr class="collapse" id="msg-{{ req.id }}">
-                        <td colspan="4" class="bg-light">
-                            <div class="row p-3">
-                                <div class="col-md-6">
-                                    <h6>催促用テンプレ</h6>
-                                    <textarea id="text-{{ req.id }}" class="form-control" rows="8" readonly>{{ req.generated_message }}</textarea>
-                                </div>
-                                <div class="col-md-6 border-start">
-                                    <h6>過去の送信履歴 (最新3件)</h6>
-                                    {% set logs = req.reminder_logs.order_by(ReminderLog.created_at.desc()).limit(3) %}
-                                    {% for log in logs %}
-                                    <div class="mb-2 p-2 bg-white border rounded small">
-                                        <div class="d-flex justify-content-between text-muted mb-1">
-                                            <span>{{ log.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
-                                            <span>by {{ log.staff_user.display_name }}</span>
-                                        </div>
-                                        <div style="white-space: pre-wrap;">{{ log.message_snapshot }}</div>
-                                    </div>
-                                    {% endfor %}
-                                    {% if not logs %}
-                                    <p class="text-muted small">送信履歴はありません</p>
-                                    {% endif %}
-                                    {% if req.reminder_logs.count() > 3 %}
-                                    <div class="text-end">
-                                        <a href="/staff/requests/{{ req.id }}" class="small">すべて見る...</a>
-                                    </div>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                    {% if not requests %}
-                    <tr>
-                        <td colspan="4" class="text-center py-5 text-muted">
-                            対象となるリクエストはありません
-                        </td>
-                    </tr>
+<div class="chips mb-2" role="tablist" aria-label="絞り込み">
+    {% for key, label in filter_labels.items() %}
+    <a href="/staff/reminders?filter={{ key }}" class="chip {{ 'active' if filter_type == key }}" role="tab"
+       aria-selected="{{ 'true' if filter_type == key else 'false' }}">
+        {{ label }}{% if key == 'soon' %}（{{ remind_soon_days }}日以内）{% endif %}<span class="n">{{ filter_counts[key] }}</span>
+    </a>
+    {% endfor %}
+</div>
+
+{% if requests %}
+<div class="stack">
+    {% for req in requests %}
+    <section class="card">
+        <div class="card-body">
+            <div class="row-between">
+                <div class="grow">
+                    <a href="/staff/requests/{{ req.id }}" class="strong">{{ req.title }}</a>
+                    <div class="small muted">{{ req.project.org.name }} ・ <a href="/staff/projects/{{ req.project.id }}" class="muted">{{ req.project.name }}</a></div>
+                </div>
+                <div class="row">
+                    {{ ui.status_badge(req.status, staff=True) }}
+                    {{ ui.due(req.due_date, req.status) }}
+                </div>
+            </div>
+            <div class="row-between mt-1">
+                <span class="small muted">
+                    {% if req.last_reminder %}
+                    {{ ui.icon('bell', 'icon-sm') }} 前回の催促: {{ ui.datetime(req.last_reminder.created_at) }}（{{ req.last_reminder.staff_user.display_name }}）・ 計{{ req.reminder_count }}回
+                    {% else %}
+                    まだ催促していません
                     {% endif %}
-                </tbody>
-            </table>
+                </span>
+                <div class="row">
+                    <form action="/staff/requests/{{ req.id }}/remind_mark" method="post" class="inline">
+                        {{ ui.csrf() }}
+                        <button type="submit" class="btn btn-sm">{{ ui.icon('check', 'icon-sm') }}催促済みにする</button>
+                    </form>
+                </div>
+            </div>
+            <details class="disclosure mt-1">
+                <summary>{{ ui.icon('chevron-right', 'icon-sm') }}催促文面を表示</summary>
+                <div class="mt-1">
+                    <textarea id="msg-{{ req.id }}" class="textarea message-box" rows="12" readonly aria-label="催促文面">{{ req.generated_message }}</textarea>
+                    <div class="row mt-1">
+                        <button type="button" class="btn btn-sm btn-primary" data-copy="msg-{{ req.id }}">{{ ui.icon('copy', 'icon-sm') }}文面をコピー</button>
+                        <span class="hint">コピーしてメールやチャットで送った後、「催促済みにする」を押してください。</span>
+                    </div>
+                </div>
+            </details>
         </div>
-    </div>
+    </section>
+    {% endfor %}
 </div>
-
-<script>
-document.querySelectorAll('.copy-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const targetId = btn.getAttribute('data-target');
-        const textarea = document.getElementById(targetId);
-        
-        textarea.select();
-        try {
-            document.execCommand('copy');
-            const originalText = btn.innerText;
-            btn.innerText = 'コピー済';
-            btn.classList.replace('btn-outline-secondary', 'btn-success');
-            setTimeout(() => {
-                btn.innerText = originalText;
-                btn.classList.replace('btn-success', 'btn-outline-secondary');
-            }, 2000);
-        } catch (err) {
-            alert('コピーに失敗しました');
-        }
-    });
-});
-</script>
+{% else %}
+<div class="card">
+    {{ ui.empty('check-circle', '催促が必要な依頼はありません' if filter_type == 'all' else 'この条件に当てはまる依頼はありません') }}
+</div>
+{% endif %}
 {% endblock %}

@@ -22,7 +22,7 @@ from submitflow.auth import (
 from submitflow.web import (
     view, base_context, form_value, form_values, parse_date, parse_int, is_safe_url, redirect_back,
     sanitize_filename, content_disposition, csv_safe, build_reminder_message, delete_request,
-    delete_project,
+    delete_project, summarize, project_summaries, latest_submissions,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,9 +33,24 @@ LOGIN_CONTEXT = {'portal_name': '制作担当者', 'login_path': '/staff/login',
 
 
 def staff_context(user, **kwargs):
-    ctx = base_context(user=user, url_home='/staff', url_logout='/staff/logout', is_staff=True)
+    ctx = base_context(user=user, url_home='/staff/', url_logout='/staff/logout', is_staff=True)
+    # サイドバーのバッジ用の件数
+    today = datetime.date.today()
+    visible = restrict_requests(MaterialRequest.select(), user)
+    ctx['nav_counts'] = {
+        'awaiting': visible.where(MaterialRequest.status == 'submitted').count(),
+        'overdue': visible.where((MaterialRequest.due_date < today) & (MaterialRequest.status != 'checked')).count(),
+    }
     ctx.update(kwargs)
     return ctx
+
+
+def visible_projects(user):
+    query = Project.select(Project, ClientOrg).join(ClientOrg)
+    ids = accessible_project_ids(user)
+    if ids is not None:
+        query = query.where(Project.id.in_(ids))
+    return query
 
 
 def get_or_404(model, pk):
@@ -148,38 +163,40 @@ def account_change_password(user):
 @require_staff
 @view('staff/index.html')
 def index(user):
-    filter_type = request.query.getunicode('filter')
     today = datetime.date.today()
     soon = today + datetime.timedelta(days=settings.REMIND_SOON_DAYS)
+    base = restrict_requests(MaterialRequest.select(MaterialRequest, Project, ClientOrg)
+                             .join(Project).join(ClientOrg), user)
+    open_ = base.where(MaterialRequest.status != 'checked')
 
-    base = restrict_requests(MaterialRequest.select(), user)
+    awaiting = list(base.where(MaterialRequest.status == 'submitted')
+                    .order_by(MaterialRequest.updated_at.asc()).limit(20))
+    attention = list(open_.where(MaterialRequest.due_date <= soon)
+                     .where(MaterialRequest.status != 'submitted')
+                     .order_by(MaterialRequest.due_date.asc()).limit(10))
     stats = {
-        'overdue': base.where((MaterialRequest.due_date < today) & (MaterialRequest.status != 'checked')).count(),
-        'soon': base.where((MaterialRequest.due_date >= today) & (MaterialRequest.due_date <= soon)
-                           & (MaterialRequest.status != 'checked')).count(),
+        'awaiting': base.where(MaterialRequest.status == 'submitted').count(),
+        'overdue': open_.where(MaterialRequest.due_date < today).count(),
+        'soon': open_.where((MaterialRequest.due_date >= today) & (MaterialRequest.due_date <= soon)).count(),
         'needs_revision': base.where(MaterialRequest.status == 'needs_revision').count(),
         'pending': base.where(MaterialRequest.status == 'pending').count(),
     }
 
-    query = base
-    if filter_type == 'overdue':
-        query = query.where((MaterialRequest.due_date < today) & (MaterialRequest.status != 'checked'))
-    elif filter_type == 'needs_revision':
-        query = query.where(MaterialRequest.status == 'needs_revision')
-    elif filter_type == 'submitted':
-        query = query.where(MaterialRequest.status == 'submitted')
-    else:
-        filter_type = None
-    material_requests = query.order_by(MaterialRequest.due_date.asc(nulls='last'), MaterialRequest.id.asc())
-
-    recent = Submission.select().join(MaterialRequest)
+    recent = Submission.select(Submission, MaterialRequest, Project).join(MaterialRequest).join(Project)
     ids = accessible_project_ids(user)
     if ids is not None:
         recent = recent.where(MaterialRequest.project.in_(ids))
-    recent_submissions = recent.order_by(Submission.created_at.desc()).limit(10)
+    recent_submissions = list(recent.order_by(Submission.created_at.desc()).limit(8))
 
-    return staff_context(user, material_requests=material_requests, recent_submissions=recent_submissions,
-                         filter_type=filter_type, stats=stats, active_page='staff_index')
+    projects = list(visible_projects(user).order_by(Project.updated_at.desc()))
+    summaries = project_summaries([p.id for p in projects])
+    active_projects = [p for p in projects if summaries[p.id]['total'] == 0
+                       or summaries[p.id]['checked'] < summaries[p.id]['total']][:6]
+
+    return staff_context(user, stats=stats, awaiting=awaiting, attention=attention,
+                         recent_submissions=recent_submissions, active_projects=active_projects,
+                         summaries=summaries, orgs=ClientOrg.select().order_by(ClientOrg.name.asc()),
+                         active_page='staff_index')
 
 
 # ---------------------------------------------------------------------------
@@ -190,8 +207,17 @@ def index(user):
 @require_staff
 @view('staff/clients.html')
 def clients_list(user):
-    orgs = ClientOrg.select().order_by(ClientOrg.id.asc())
-    return staff_context(user, orgs=orgs, active_page='staff_clients')
+    q = (request.query.getunicode('q') or '').strip()
+    orgs = ClientOrg.select().order_by(ClientOrg.name.asc())
+    if q:
+        orgs = orgs.where(ClientOrg.name.contains(q))
+    orgs = list(orgs)
+    user_counts = dict(ClientUser.select(ClientUser.org, fn.COUNT(ClientUser.id))
+                       .group_by(ClientUser.org).tuples())
+    project_counts = dict(Project.select(Project.org, fn.COUNT(Project.id))
+                          .group_by(Project.org).tuples())
+    return staff_context(user, orgs=orgs, q=q, user_counts=user_counts, project_counts=project_counts,
+                         active_page='staff_clients')
 
 
 @staff_app.post('/clients/new')
@@ -201,8 +227,8 @@ def client_create(user):
     name = form_value('name', max_length=200)
     if not name:
         redirect('/staff/clients')
-    ClientOrg.create(name=name)
-    redirect('/staff/clients?msg=saved')
+    org = ClientOrg.create(name=name)
+    redirect(f'/staff/clients/{org.id}/users?msg=created')
 
 
 @staff_app.post('/clients/<id:int>/edit')
@@ -235,12 +261,23 @@ def client_delete(user, id):
     redirect('/staff/clients?msg=deleted')
 
 
+def _org_context(user, org, **kwargs):
+    projects = list(Project.select().where(Project.org == org).order_by(Project.created_at.desc()))
+    ids = accessible_project_ids(user)
+    if ids is not None:
+        projects = [p for p in projects if p.id in ids]
+    return staff_context(user, org=org, projects=projects,
+                         summaries=project_summaries([p.id for p in projects]),
+                         users=list(org.users.order_by(ClientUser.created_at.asc())),
+                         active_page='staff_clients', **kwargs)
+
+
 @staff_app.get('/clients/<id:int>/users')
 @require_staff
 @view('staff/client_users.html')
 def client_users_list(user, id):
     org = get_or_404(ClientOrg, id)
-    return staff_context(user, org=org, active_page='staff_clients')
+    return _org_context(user, org)
 
 
 @staff_app.post('/clients/<id:int>/users/new')
@@ -254,17 +291,17 @@ def client_user_create(user, id):
     password = request.forms.getunicode('password') or ''
 
     if not username or not display_name:
-        return staff_context(user, org=org, active_page='staff_clients', error='ユーザー名と表示名は必須です。')
+        return _org_context(user, org, error='ユーザー名と表示名は必須です。')
     ok, msg = check_password_strength(password)
     if not ok:
-        return staff_context(user, org=org, active_page='staff_clients', error=msg)
+        return _org_context(user, org, error=msg)
     try:
         with db.atomic():
             ClientUser.create(org=org, username=username, password_hash=hash_password(password),
                               display_name=display_name)
     except IntegrityError:
-        return staff_context(user, org=org, active_page='staff_clients', error="このユーザー名は既に使用されています。")
-    redirect(f'/staff/clients/{id}/users?msg=saved')
+        return _org_context(user, org, error="このユーザー名は既に使用されています。")
+    redirect(f'/staff/clients/{id}/users?msg=user_created')
 
 
 @staff_app.post('/clients/users/<uid:int>/toggle')
@@ -287,7 +324,7 @@ def client_user_reset_password(user, uid):
     password = request.forms.getunicode('password') or ''
     ok, msg = check_password_strength(password)
     if not ok:
-        return staff_context(user, org=cuser.org, active_page='staff_clients', error=msg)
+        return _org_context(user, cuser.org, error=msg)
     cuser.password_hash = hash_password(password)
     cuser.updated_at = datetime.datetime.now()
     cuser.save()
@@ -298,16 +335,50 @@ def client_user_reset_password(user, uid):
 # 案件
 # ---------------------------------------------------------------------------
 
+PROJECT_FILTERS = {
+    'active': '進行中',
+    'awaiting': '確認待ちあり',
+    'overdue': '期限超過あり',
+    'done': '完了',
+    'all': 'すべて',
+}
+
+
 @staff_app.get('/projects')
 @require_staff
 @view('staff/projects.html')
 def projects_list(user):
-    projects = Project.select().order_by(Project.created_at.desc())
-    ids = accessible_project_ids(user)
-    if ids is not None:
-        projects = projects.where(Project.id.in_(ids))
-    orgs = ClientOrg.select().order_by(ClientOrg.id.asc())
-    return staff_context(user, projects=projects, orgs=orgs, active_page='staff_projects')
+    q = (request.query.getunicode('q') or '').strip()
+    org_id = parse_int(request.query.get('org'))
+    status_filter = request.query.get('filter') or 'active'
+    if status_filter not in PROJECT_FILTERS:
+        status_filter = 'active'
+
+    query = visible_projects(user).order_by(Project.updated_at.desc())
+    if q:
+        query = query.where(Project.name.contains(q) | ClientOrg.name.contains(q))
+    if org_id:
+        query = query.where(Project.org == org_id)
+    projects = list(query)
+    summaries = project_summaries([p.id for p in projects])
+
+    def is_done(p):
+        s = summaries[p.id]
+        return s['total'] > 0 and s['checked'] == s['total']
+
+    filters = {
+        'active': lambda p: not is_done(p),
+        'awaiting': lambda p: summaries[p.id]['submitted'] > 0,
+        'overdue': lambda p: summaries[p.id]['overdue'] > 0,
+        'done': is_done,
+        'all': lambda p: True,
+    }
+    counts = {k: sum(1 for p in projects if f(p)) for k, f in filters.items()}
+    projects = [p for p in projects if filters[status_filter](p)]
+    orgs = ClientOrg.select().order_by(ClientOrg.name.asc())
+    return staff_context(user, projects=projects, orgs=orgs, summaries=summaries, q=q, org_id=org_id,
+                         status_filter=status_filter, filter_labels=PROJECT_FILTERS, filter_counts=counts,
+                         active_page='staff_projects')
 
 
 @staff_app.post('/projects/new')
@@ -324,7 +395,7 @@ def project_create(user):
         # 担当者のみ閲覧可の設定時は、作成者を自動的に担当者にする（作成直後に見えなくなるのを防ぐ）
         if not is_admin(user):
             ProjectStaff.create(project=project, staff=user)
-    redirect(f'/staff/projects/{project.id}')
+    redirect(f'/staff/projects/{project.id}?msg=created')
 
 
 @staff_app.get('/projects/<id:int>')
@@ -332,11 +403,13 @@ def project_create(user):
 @view('staff/project_detail.html')
 def project_detail(user, id):
     project = get_project_or_403(user, id)
-    requests = project.requests.order_by(MaterialRequest.sort_order.asc(), MaterialRequest.created_at.asc())
+    requests = list(project.requests.order_by(MaterialRequest.sort_order.asc(), MaterialRequest.created_at.asc()))
     all_staffs = StaffUser.select().where(StaffUser.is_active == True)  # noqa: E712
-    assigned_staff_ids = [ps.staff_id for ps in project.assigned_staffs]
+    assigned = [ps.staff for ps in project.assigned_staffs]
     return staff_context(user, project=project, requests=requests, all_staffs=all_staffs,
-                         assigned_staff_ids=assigned_staff_ids, kinds=KINDS, active_page='staff_projects')
+                         assigned=assigned, assigned_staff_ids=[s.id for s in assigned],
+                         summary=summarize(requests), latest=latest_submissions([r.id for r in requests]),
+                         kinds=KINDS, active_page='staff_projects')
 
 
 @staff_app.post('/projects/<id:int>/edit')
@@ -418,7 +491,8 @@ def request_create(user, id):
     max_order = MaterialRequest.select(fn.Max(MaterialRequest.sort_order)).where(
         MaterialRequest.project == project).scalar() or 0
     MaterialRequest.create(project=project, sort_order=max_order + 1, **data)
-    redirect(f'/staff/projects/{id}?msg=saved')
+    Project.update(updated_at=datetime.datetime.now()).where(Project.id == project.id).execute()
+    redirect(f'/staff/projects/{id}?msg=created')
 
 
 @staff_app.get('/requests/<id:int>')
@@ -426,7 +500,14 @@ def request_create(user, id):
 @view('staff/request_detail.html')
 def request_detail(user, id):
     req = get_request_or_403(user, id)
-    return staff_context(user, req=req, kinds=KINDS, active_page='staff_projects')
+    submissions = list(req.submissions.order_by(Submission.created_at.desc(), Submission.id.desc()))
+    events = [{'type': 'submission', 'at': s.created_at, 'obj': s} for s in submissions]
+    events += [{'type': 'revision', 'at': c.created_at, 'obj': c} for c in req.revision_comments]
+    events += [{'type': 'reminder', 'at': r.created_at, 'obj': r} for r in req.reminder_logs]
+    events.sort(key=lambda e: e['at'], reverse=True)
+    return staff_context(user, req=req, kinds=KINDS, events=events,
+                         latest=submissions[0] if submissions else None,
+                         submission_count=len(submissions), active_page='staff_projects')
 
 
 @staff_app.post('/requests/<id:int>/edit')
@@ -474,7 +555,10 @@ def request_update_status(user, id):
         req.status = new_status
         req.updated_at = datetime.datetime.now()
         req.save()
-    redirect(f'/staff/requests/{id}')
+    msg = {'checked': 'checked', 'needs_revision': 'revision'}.get(new_status, 'status')
+    if form_value('next') == 'dashboard':
+        redirect(f'/staff/?msg={msg}')
+    redirect(f'/staff/requests/{id}?msg={msg}')
 
 
 @staff_app.post('/requests/<id:int>/update_due')
@@ -488,7 +572,7 @@ def update_due(user, id):
         abort(400, '期限の日付形式が不正です。')
     req.updated_at = datetime.datetime.now()
     req.save()
-    redirect_back(f'/staff/requests/{id}', '/staff/')
+    redirect_back(f'/staff/requests/{id}', '/staff/', msg='saved')
 
 
 def _move_request(user, id, direction):
@@ -526,25 +610,37 @@ def request_move_down(user, id):
 # 催促
 # ---------------------------------------------------------------------------
 
+REMINDER_FILTERS = {
+    'all': 'すべて',
+    'overdue': '期限超過',
+    'soon': '期限間近',
+    'needs_revision': '要修正',
+    'pending': '未提出',
+}
+
+
 @staff_app.get('/reminders')
 @require_staff
 @view('staff/reminders.html')
 def reminders_list(user):
     filter_type = request.query.getunicode('filter') or 'all'
-    today = datetime.date.today()
-    query = restrict_requests(MaterialRequest.select().where(MaterialRequest.status != 'checked'), user)
-
-    if filter_type == 'overdue':
-        query = query.where(MaterialRequest.due_date < today)
-    elif filter_type == 'soon':
-        soon_deadline = today + datetime.timedelta(days=settings.REMIND_SOON_DAYS)
-        query = query.where((MaterialRequest.due_date >= today) & (MaterialRequest.due_date <= soon_deadline))
-    elif filter_type == 'needs_revision':
-        query = query.where(MaterialRequest.status == 'needs_revision')
-    elif filter_type == 'pending':
-        query = query.where(MaterialRequest.status == 'pending')
-    else:
+    if filter_type not in REMINDER_FILTERS:
         filter_type = 'all'
+    today = datetime.date.today()
+    soon_deadline = today + datetime.timedelta(days=settings.REMIND_SOON_DAYS)
+    # 催促の対象はクライアントの対応待ち（未提出・要修正）の依頼
+    base = restrict_requests(
+        MaterialRequest.select(MaterialRequest, Project, ClientOrg).join(Project).join(ClientOrg)
+        .where(MaterialRequest.status.in_(['pending', 'needs_revision'])), user)
+    conditions = {
+        'all': None,
+        'overdue': MaterialRequest.due_date < today,
+        'soon': (MaterialRequest.due_date >= today) & (MaterialRequest.due_date <= soon_deadline),
+        'needs_revision': MaterialRequest.status == 'needs_revision',
+        'pending': MaterialRequest.status == 'pending',
+    }
+    counts = {k: (base.where(c) if c is not None else base).count() for k, c in conditions.items()}
+    query = base.where(conditions[filter_type]) if conditions[filter_type] is not None else base
 
     requests = list(query.order_by(MaterialRequest.due_date.asc(nulls='last'), MaterialRequest.id.asc()))
     for req in requests:
@@ -553,8 +649,10 @@ def reminders_list(user):
         except (KeyError, IndexError, ValueError) as e:
             req.generated_message = f"文面生成エラー（REMINDER_TEMPLATE_TEXT を確認してください）: {e}"
         req.last_reminder = req.reminder_logs.order_by(ReminderLog.created_at.desc()).first()
+        req.reminder_count = req.reminder_logs.count()
 
-    return staff_context(user, requests=requests, filter_type=filter_type, active_page='staff_reminders')
+    return staff_context(user, requests=requests, filter_type=filter_type, filter_labels=REMINDER_FILTERS,
+                         filter_counts=counts, active_page='staff_reminders')
 
 
 @staff_app.post('/requests/<id:int>/remind_mark')
@@ -567,7 +665,7 @@ def remind_mark(user, id):
     except (KeyError, IndexError, ValueError):
         message = None
     ReminderLog.create(request=req, staff_user=user, message_snapshot=message)
-    redirect_back('/staff/reminders', '/staff/')
+    redirect_back('/staff/reminders', '/staff/', msg='reminded')
 
 
 # ---------------------------------------------------------------------------
@@ -729,7 +827,7 @@ def staff_user_create(user):
                              password_hash=hash_password(password), role=role)
     except IntegrityError:
         return _users_context(user, error="このユーザー名は既に使用されています。")
-    redirect('/staff/users?msg=saved')
+    redirect('/staff/users?msg=user_created')
 
 
 @staff_app.post('/users/<id:int>/toggle')

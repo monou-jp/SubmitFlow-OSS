@@ -35,7 +35,10 @@ python -m unittest discover -s tests -t tests -v
 
 - 依存ライブラリは最小限に保ちます（CGI 環境で動作することを重視しています）。新しい依存を追加する場合は Issue で相談してください。
 - 設定値は `from submitflow import settings` として、実行時に `settings.XXX` で参照します（テストで差し替えられるようにするため）。
-- テンプレートは自動エスケープが有効です。`|safe` や `Markup` は使わないでください。
+- テンプレートは自動エスケープが有効です。`|safe` や `Markup` は使わないでください（例外は `_macros.html` の固定のアイコン定義のみ）。
+- Content-Security-Policy を厳格にしているため、テンプレートに `<script>` の中身・`style` 属性・`<style>` 要素・`onclick` などのイベント属性を書かないでください。
+  見た目は `submitflow/static/app.css` のクラスで、振る舞いは `submitflow/static/app.js` の data 属性（`data-dialog-open`、`data-confirm`、`data-copy` など）で指定します。テスト（`TestUI`）がこれを検査します。
+- アイコン・ステータスバッジ・期限表示・進捗バー・空状態などの共通部品は `submitflow/templates/_macros.html` にあります。
 - 状態を変更する操作はすべて POST にし、`check_csrf()` を呼んでください。
 - スタッフ向けの操作では `get_project_or_403()` / `get_request_or_403()` などで権限を確認してください。クライアント向けでは自組織のデータかどうかを必ず確認してください。
 

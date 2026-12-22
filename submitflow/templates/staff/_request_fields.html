@@ -1,39 +1,54 @@
 {# 提出依頼の入力欄（作成・編集で共用）。r が None のときは新規作成 #}
-{% set kind_labels = {'image': '画像', 'text': 'テキスト（フォーム入力）', 'pdf': 'PDF', 'other': 'その他ファイル'} %}
-<div class="mb-3">
-    <label class="form-label">素材名 (Title)</label>
-    <input type="text" name="title" class="form-control" required maxlength="200" value="{{ r.title if r else '' }}" placeholder="例: ロゴデータ、会社紹介文">
+{% import "_macros.html" as ui with context %}
+{% set fid = 'r' ~ (r.id if r else 'new') %}
+<div class="field">
+    <label for="{{ fid }}-title" class="req">依頼名</label>
+    <input type="text" name="title" id="{{ fid }}-title" class="input" required maxlength="200"
+           value="{{ r.title if r else '' }}" placeholder="例: 会社ロゴ（高解像度）、代表挨拶文">
 </div>
-<div class="mb-3">
-    <label class="form-label">説明 (Description)</label>
-    <textarea name="description" class="form-control" rows="4" required placeholder="クライアントへの依頼文を入力してください">{{ r.description if r else '' }}</textarea>
+<div class="field">
+    <label for="{{ fid }}-desc" class="req">依頼内容</label>
+    <textarea name="description" id="{{ fid }}-desc" class="textarea" rows="4" required
+              placeholder="クライアントに表示される説明です。用途・サイズ・文字数などを具体的に書くと、差し戻しが減ります。">{{ r.description if r else '' }}</textarea>
 </div>
-<div class="mb-3">
-    <label class="form-label">種別 (Kind)</label>
-    <select name="kind" class="form-select" required>
+<div class="field">
+    <span class="label">提出方法</span>
+    <div class="kind-options">
         {% for k in kinds %}
-        <option value="{{ k }}" {% if r and r.kind == k %}selected{% endif %}>{{ kind_labels.get(k, k) }}</option>
+        <label class="check">
+            <input type="radio" name="kind" value="{{ k }}" required {{ 'checked' if (r and r.kind == k) or (not r and loop.first) }}>
+            <span>{{ ui.kind(k) }}<br><span class="hint">
+                {%- if k == 'text' %}フォームに文章を直接入力
+                {%- elif k == 'image' %}写真・画像ファイル
+                {%- elif k == 'pdf' %}PDF ファイル
+                {%- else %}その他のファイル（ZIP・Office・AI など）{% endif -%}
+            </span></span>
+        </label>
         {% endfor %}
-    </select>
-    <div class="form-text">「テキスト」はクライアントがフォームに直接入力します。それ以外はファイルのアップロードになります。</div>
+    </div>
 </div>
-<div class="mb-3">
-    <label class="form-label">推奨形式 (Desired Format)</label>
-    <input type="text" name="desired_format" class="form-control" maxlength="200" value="{{ r.desired_format or '' if r else '' }}" placeholder="例: PNG/AI、1000文字程度">
+<div class="form-grid">
+    <div class="field">
+        <label for="{{ fid }}-due">提出期限</label>
+        <input type="date" name="due_date" id="{{ fid }}-due" class="input" value="{{ r.due_date or '' if r else '' }}">
+    </div>
+    <div class="field">
+        <span class="label">必須／任意</span>
+        <label class="check"><input type="checkbox" name="is_required" value="1" {{ 'checked' if not r or r.is_required }}>必ず提出してほしい（{{ ui_labels.required_label }}）</label>
+    </div>
+    <div class="field">
+        <label for="{{ fid }}-format">推奨形式</label>
+        <input type="text" name="desired_format" id="{{ fid }}-format" class="input" maxlength="200"
+               value="{{ r.desired_format or '' if r else '' }}" placeholder="例: PNG（透過）/ AI、400字程度">
+    </div>
+    <div class="field">
+        <label for="{{ fid }}-url">参考URL</label>
+        <input type="url" name="reference_url" id="{{ fid }}-url" class="input" maxlength="1000"
+               value="{{ r.reference_url or '' if r else '' }}" placeholder="https://">
+    </div>
 </div>
-<div class="mb-3">
-    <label class="form-label">参考URL (Reference URL)</label>
-    <input type="url" name="reference_url" class="form-control" maxlength="1000" value="{{ r.reference_url or '' if r else '' }}" placeholder="https://...">
-</div>
-<div class="mb-3">
-    <label class="form-label">提出期限 (Due Date)</label>
-    <input type="date" name="due_date" class="form-control" value="{{ r.due_date or '' if r else '' }}">
-</div>
-<div class="mb-3 form-check">
-    <input type="checkbox" name="is_required" value="1" class="form-check-input" id="reqCheck{{ r.id if r else 'New' }}" {% if not r or r.is_required %}checked{% endif %}>
-    <label class="form-check-label" for="reqCheck{{ r.id if r else 'New' }}">必須項目にする</label>
-</div>
-<div class="mb-3">
-    <label class="form-label">内部メモ (Internal Note)</label>
-    <textarea name="internal_note" class="form-control" rows="2" placeholder="制作側のみ閲覧可能なメモ">{{ r.internal_note or '' if r else '' }}</textarea>
+<div class="field">
+    <label for="{{ fid }}-note">{{ ui.icon('eye-off', 'icon-sm') }} 内部メモ</label>
+    <textarea name="internal_note" id="{{ fid }}-note" class="textarea" rows="2"
+              placeholder="スタッフだけが見られるメモ（クライアントには表示されません）">{{ r.internal_note or '' if r else '' }}</textarea>
 </div>

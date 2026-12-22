@@ -65,7 +65,7 @@ ALLOWED_EXTENSIONS = {
 
 | 項目 | 既定値 | 環境変数 | 説明 |
 | --- | --- | --- | --- |
-| `UI_LABELS` | 「提出依頼一覧」「必須」など | | 画面の文言の初期値。管理画面の「システム設定」から上書きできます |
+| `UI_LABELS` | 「提出依頼一覧」「必須」など | | 画面の文言の初期値。スタッフ画面の「表示設定」から上書きできます |
 | `REMIND_SOON_DAYS` | `3` | ○ | 「期限間近」と判定する日数 |
 | `REMINDER_TEMPLATE_TEXT` | 催促文の雛形 | | 催促文面。`{project_name}` `{client_name}` `{request_title}` `{due_date}` `{submit_url}` を差し込めます |
 

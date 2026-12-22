@@ -1,201 +1,256 @@
-{% extends "base.html" %}
+{% extends "layout_staff.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ req.title }}{% endblock %}
+
+{% macro submission_body(sub) %}
+    {% if sub.file_path %}
+    <div class="file">
+        <span class="file-icon">{{ ui.icon('file') }}</span>
+        <span class="grow">
+            <span class="file-name">{{ sub.orig_filename }}</span><br>
+            <span class="file-meta">{{ ui.filesize(sub.file_size) }}</span>
+        </span>
+        <a href="/staff/submissions/{{ sub.id }}/download" class="btn btn-sm">{{ ui.icon('download', 'icon-sm') }}ダウンロード</a>
+    </div>
+    {% endif %}
+    {% if sub.text_body %}
+    <div class="bubble pre-wrap {{ 'mt-1' if sub.file_path }}">{% if sub.file_path %}<span class="xsmall muted">補足メッセージ</span>
+{% endif %}{{ sub.text_body }}</div>
+    {% endif %}
+{% endmacro %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="/staff/projects/{{ req.project.id }}">{{ req.project.name }}</a></li>
-    <li class="breadcrumb-item active">依頼詳細: {{ req.title }}</li>
-  </ol>
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="/staff/projects">案件</a><span class="sep">/</span>
+    <a href="/staff/projects/{{ req.project.id }}">{{ req.project.name }}</a><span class="sep">/</span>
+    <span>{{ req.title }}</span>
 </nav>
+<div class="page-header">
+    <div>
+        <h1>{{ req.title }}</h1>
+        <div class="row mt-1">
+            {{ ui.status_badge(req.status, staff=True) }}
+            {{ ui.required_badge(req.is_required) }}
+            {{ ui.kind(req.kind) }}
+            <span class="muted small">・ {{ req.project.org.name }}</span>
+        </div>
+    </div>
+    <div class="page-actions">
+        <button type="button" class="btn" data-dialog-open="editRequestDialog">{{ ui.icon('edit', 'icon-sm') }}編集</button>
+    </div>
+</div>
 
-<div class="row">
-    <div class="col-md-5">
-        <div class="card mb-4">
-            <div class="card-header bg-light">依頼内容</div>
+<div class="split">
+    <div class="stack">
+        {# ---------------- 確認パネル: 現在の状態に応じて次の操作を示す #}
+        <section class="card review review-{{ req.status }}">
             <div class="card-body">
-                <h4>{{ req.title }}</h4>
-                <div class="mb-3 d-flex align-items-center">
-                    <span class="text-muted me-3">種別: {{ req.kind }}</span>
-                    <form action="/staff/requests/{{ req.id }}/update_due" method="post" class="d-flex align-items-center">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <label class="text-muted me-1 small">期限:</label>
-                        <input type="date" name="due_date" value="{{ req.due_date or '' }}" class="form-control form-control-sm" style="width: auto;" onchange="this.form.submit()">
+                {% if req.status == 'submitted' %}
+                <div class="review-head">
+                    <div class="grow">
+                        <h2>提出物を確認してください</h2>
+                        <p class="small muted mb-0">{{ latest.submitted_by_name }} さんが {{ ui.datetime(latest.created_at) }} に提出しました。</p>
+                    </div>
+                </div>
+                <div class="mt-2">{{ submission_body(latest) }}</div>
+                <div class="review-actions">
+                    <form action="/staff/requests/{{ req.id }}/status" method="post" class="inline">
+                        {{ ui.csrf() }}<input type="hidden" name="status" value="checked">
+                        <button type="submit" class="btn btn-success">{{ ui.icon('check') }}問題なし（確認済みにする）</button>
+                    </form>
+                    <button type="button" class="btn btn-warning-outline" data-dialog-open="revisionDialog">{{ ui.icon('rotate-ccw', 'icon-sm') }}修正を依頼する</button>
+                </div>
+                {% elif req.status == 'checked' %}
+                <div class="review-head">
+                    <span class="text-success">{{ ui.icon('check-circle', 'icon-lg') }}</span>
+                    <div class="grow">
+                        <h2>確認済みです</h2>
+                        <p class="small muted mb-0">この依頼は完了しています。クライアントは再提出できません。</p>
+                    </div>
+                    <form action="/staff/requests/{{ req.id }}/status" method="post" class="inline"
+                          data-confirm="確認済みを取り消して「確認待ち」に戻しますか？">
+                        {{ ui.csrf() }}<input type="hidden" name="status" value="{{ 'submitted' if latest else 'pending' }}">
+                        <button type="submit" class="btn btn-sm btn-ghost">取り消す</button>
                     </form>
                 </div>
-                <div class="mb-3">
-                    <h6>説明（クライアントへの依頼文）:</h6>
-                    <div class="p-3 bg-light rounded pre-wrap">{{ req.description }}</div>
+                {% if latest %}<div class="mt-2">{{ submission_body(latest) }}</div>{% endif %}
+                {% elif req.status == 'needs_revision' %}
+                <div class="review-head">
+                    <span class="text-warning">{{ ui.icon('rotate-ccw', 'icon-lg') }}</span>
+                    <div class="grow">
+                        <h2>修正版の提出を待っています</h2>
+                        <p class="small muted mb-0">修正依頼のコメントはクライアントの画面に表示されています。</p>
+                    </div>
                 </div>
-                {% if req.desired_format or req.reference_url %}
-                <div class="mb-3 small">
-                    {% if req.desired_format %}<div><strong>推奨形式:</strong> {{ req.desired_format }}</div>{% endif %}
-                    {% if req.reference_url %}<div><strong>参考URL:</strong>
-                        {% if req.reference_url.startswith('http://') or req.reference_url.startswith('https://') %}
+                <div class="review-actions">
+                    <form action="/staff/requests/{{ req.id }}/remind_mark" method="post" class="inline">
+                        {{ ui.csrf() }}
+                        <button type="submit" class="btn btn-sm">{{ ui.icon('bell', 'icon-sm') }}催促済みとして記録</button>
+                    </form>
+                    <a href="/staff/reminders?filter=needs_revision" class="btn btn-sm btn-ghost">催促文面を作る</a>
+                </div>
+                {% else %}
+                <div class="review-head">
+                    <span class="muted">{{ ui.icon('clock', 'icon-lg') }}</span>
+                    <div class="grow">
+                        <h2>クライアントの提出を待っています</h2>
+                        <p class="small muted mb-0">
+                            {% if req.due_date %}期限: {{ ui.due(req.due_date, req.status) }}{% else %}期限は設定されていません。{% endif %}
+                        </p>
+                    </div>
+                </div>
+                <div class="review-actions">
+                    <form action="/staff/requests/{{ req.id }}/remind_mark" method="post" class="inline">
+                        {{ ui.csrf() }}
+                        <button type="submit" class="btn btn-sm">{{ ui.icon('bell', 'icon-sm') }}催促済みとして記録</button>
+                    </form>
+                    <a href="/staff/reminders" class="btn btn-sm btn-ghost">催促文面を作る</a>
+                </div>
+                {% endif %}
+            </div>
+        </section>
+
+        {# ---------------- タイムライン #}
+        <section class="card">
+            <div class="card-header">
+                <h2>{{ ui.icon('clock') }}履歴</h2>
+                <span class="muted small">提出 {{ submission_count }} 件</span>
+            </div>
+            <div class="card-body">
+                {% if events %}
+                <ol class="timeline">
+                    {% for e in events %}
+                    {% set o = e.obj %}
+                    <li class="tl-item tl-{{ e.type }}">
+                        {% if e.type == 'submission' %}
+                        <span class="tl-icon">{{ ui.icon('upload') }}</span>
+                        <div class="tl-head">
+                            <span class="tl-title">{{ o.submitted_by_name }} さんが提出{% if latest and o.id == latest.id %}<span class="latest-tag">最新</span>{% endif %}</span>
+                            <span class="tl-time">{{ ui.datetime(e.at) }}</span>
+                        </div>
+                        <div class="tl-body">{{ submission_body(o) }}</div>
+                        {% elif e.type == 'revision' %}
+                        <span class="tl-icon">{{ ui.icon('rotate-ccw') }}</span>
+                        <div class="tl-head">
+                            <span class="tl-title">{{ o.created_by }} さんが修正を依頼</span>
+                            <span class="tl-time">{{ ui.datetime(e.at) }}</span>
+                        </div>
+                        <div class="tl-body"><div class="bubble bubble-warning pre-wrap">{{ o.comment_text }}</div></div>
+                        {% else %}
+                        <span class="tl-icon">{{ ui.icon('bell') }}</span>
+                        <div class="tl-head">
+                            <span class="tl-title">{{ o.staff_user.display_name }} さんが催促</span>
+                            <span class="tl-time">{{ ui.datetime(e.at) }}</span>
+                        </div>
+                        {% if o.message_snapshot %}
+                        <details class="disclosure tl-body">
+                            <summary>{{ ui.icon('chevron-right', 'icon-sm') }}送った文面</summary>
+                            <div class="bubble pre-wrap small mt-1">{{ o.message_snapshot }}</div>
+                        </details>
+                        {% endif %}
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ol>
+                {% else %}
+                {{ ui.empty('clock', '履歴はありません', '提出・修正依頼・催促の記録がここに表示されます。') }}
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <aside class="stack">
+        <section class="card">
+            <div class="card-header"><h3>{{ ui.icon('file-text') }}依頼内容</h3></div>
+            <div class="card-body stack-sm small">
+                <div class="pre-wrap">{{ req.description }}</div>
+                <dl class="dl mt-1">
+                    <dt>期限</dt>
+                    <dd>
+                        <form action="/staff/requests/{{ req.id }}/update_due" method="post">
+                            {{ ui.csrf() }}
+                            <input type="date" name="due_date" value="{{ req.due_date or '' }}" class="input input-sm" aria-label="期限を変更" data-autosubmit>
+                        </form>
+                    </dd>
+                    {% if req.desired_format %}<dt>推奨形式</dt><dd>{{ req.desired_format }}</dd>{% endif %}
+                    {% if req.reference_url %}
+                    <dt>参考URL</dt>
+                    <dd>{% if req.reference_url.startswith('http://') or req.reference_url.startswith('https://') %}
                         <a href="{{ req.reference_url }}" target="_blank" rel="noopener noreferrer">{{ req.reference_url }}</a>
-                        {% else %}{{ req.reference_url }}{% endif %}
-                    </div>{% endif %}
-                </div>
-                {% endif %}
-                {% if req.internal_note %}
-                <div class="mb-3">
-                    <h6>内部メモ:</h6>
-                    <div class="p-2 bg-warning-subtle rounded border border-warning pre-wrap">{{ req.internal_note }}</div>
-                </div>
-                {% endif %}
-                <div class="mb-3">
-                    <h6>ステータス:</h6>
-                    {% if req.status == 'pending' %}<span class="badge bg-secondary">未提出</span>
-                    {% elif req.status == 'submitted' %}<span class="badge bg-info">提出済み</span>
-                    {% elif req.status == 'checked' %}<span class="badge bg-success">確認済み</span>
-                    {% elif req.status == 'needs_revision' %}<span class="badge bg-warning text-dark">要再提出</span>
+                        {% else %}{{ req.reference_url }}{% endif %}</dd>
                     {% endif %}
-                    
-                    {% if req.due_date %}
-                        {% set due_status = get_due_status(req.due_date, req.status) %}
-                        {% if due_status == 'overdue' %}
-                            <span class="badge bg-danger">期限超過</span>
-                        {% elif due_status == 'near' %}
-                            <span class="badge bg-warning text-dark">期限間近</span>
-                        {% endif %}
-                    {% endif %}
-                </div>
-
-                <hr>
-                
-                <div class="d-grid gap-2">
-                    <form action="/staff/requests/{{ req.id }}/status" method="post">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <input type="hidden" name="status" value="checked">
-                        <button type="submit" class="btn btn-success w-100 mb-2" {% if req.status == 'checked' %}disabled{% endif %}>
-                            確認済みにする
-                        </button>
-                    </form>
-
-                    <button class="btn btn-outline-warning text-dark" type="button" data-bs-toggle="collapse" data-bs-target="#revisionForm">
-                        差し戻す（再提出を依頼）
-                    </button>
-                    
-                    <div class="collapse mt-2" id="revisionForm">
-                        <div class="card card-body">
-                            <form action="/staff/requests/{{ req.id }}/status" method="post">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="hidden" name="status" value="needs_revision">
-                                <div class="mb-3">
-                                    <label class="form-label small">差し戻しの理由・修正指示（必須）</label>
-                                    <textarea name="comment" class="form-control" rows="3" required></textarea>
-                                </div>
-                                <button type="submit" class="btn btn-warning btn-sm w-100">差し戻しを実行</button>
-                            </form>
-                        </div>
-                    </div>
-
-                    {% if req.status != 'pending' %}
-                    <form action="/staff/requests/{{ req.id }}/status" method="post" class="mt-2">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <input type="hidden" name="status" value="pending">
-                        <button type="submit" class="btn btn-link btn-sm text-muted">未提出に戻す</button>
-                    </form>
-                    {% endif %}
-                </div>
-
-                <hr>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editRequestModal">依頼内容を編集</button>
-                    <form action="/staff/requests/{{ req.id }}/delete" method="post" onsubmit="return confirm('この提出依頼と提出ファイル・履歴をすべて削除します。元に戻せません。よろしいですか？');">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">削除</button>
-                    </form>
-                </div>
+                    <dt>作成日</dt><dd>{{ req.created_at.strftime('%Y/%m/%d') }}</dd>
+                </dl>
             </div>
-        </div>
-    </div>
-    <div class="col-md-7">
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span>提出履歴</span>
-                <span class="badge bg-secondary">{{ req.submissions.count() }} 件</span>
-            </div>
-            <div class="card-body p-0">
-                <div class="list-group list-group-flush">
-                    {% for sub in req.submissions.order_by(Submission.created_at.desc()) %}
-                    <div class="list-group-item">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="mb-0">{{ sub.submitted_by_name }} による提出</h6>
-                            <small class="text-muted">{{ sub.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
-                        </div>
-                        {% if sub.text_body %}
-                        <div class="p-2 mb-2 bg-light border rounded pre-wrap">{{ sub.text_body }}</div>
-                        {% endif %}
-                        {% if sub.file_path %}
-                        <div class="d-flex align-items-center">
-                            <i class="bi bi-file-earmark-arrow-down me-2"></i>
-                            <a href="/staff/submissions/{{ sub.id }}/download" class="btn btn-sm btn-outline-success">
-                                ファイルをダウンロード ({{ sub.orig_filename }})
-                            </a>
-                            <span class="ms-2 text-muted small">{{ ((sub.file_size or 0) / 1024) | round(1) }} KB</span>
-                        </div>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                    {% if not req.submissions.count() %}
-                    <div class="p-4 text-center text-muted">まだ提出物はありません</div>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
+        </section>
 
-        <div class="card mt-4">
-            <div class="card-header bg-light">修正指示・メッセージ履歴</div>
-            <div class="card-body p-0">
-                <div class="list-group list-group-flush">
-                    {% for comm in req.revision_comments.order_by(RevisionComment.created_at.desc()) %}
-                    <div class="list-group-item">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="badge bg-warning text-dark">修正指示</span>
-                            <small class="text-muted">{{ comm.created_at.strftime('%Y-%m-%d %H:%M') }} (担当: {{ comm.created_by }})</small>
-                        </div>
-                        <div class="text-dark pre-wrap">{{ comm.comment_text }}</div>
-                    </div>
-                    {% endfor %}
+        {% if req.internal_note %}
+        <section class="card">
+            <div class="card-header"><h3>{{ ui.icon('eye-off') }}内部メモ</h3></div>
+            <div class="card-body small pre-wrap">{{ req.internal_note }}</div>
+        </section>
+        {% endif %}
 
-                    {% for log in req.reminder_logs.order_by(ReminderLog.created_at.desc()) %}
-                    <div class="list-group-item bg-light-subtle">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="badge bg-info text-dark">リマインド送信</span>
-                            <small class="text-muted">{{ log.created_at.strftime('%Y-%m-%d %H:%M') }} (担当: {{ log.staff_user.display_name }})</small>
-                        </div>
-                        <div class="text-muted small" style="white-space: pre-wrap;">{{ log.message_snapshot }}</div>
-                    </div>
-                    {% endfor %}
-
-                    {% if not req.revision_comments.count() and not req.reminder_logs.count() %}
-                    <div class="p-4 text-center text-muted">メッセージ履歴はありません</div>
-                    {% endif %}
-                </div>
+        {% if req.status not in ('pending',) %}
+        <section class="card">
+            <div class="card-body small">
+                <form action="/staff/requests/{{ req.id }}/status" method="post" data-confirm="この依頼を「{{ ui_labels.status_pending }}」に戻しますか？">
+                    {{ ui.csrf() }}<input type="hidden" name="status" value="pending">
+                    <button type="submit" class="btn btn-sm btn-ghost">{{ ui.icon('rotate-ccw', 'icon-sm') }}「{{ ui_labels.status_pending }}」に戻す</button>
+                </form>
             </div>
-        </div>
-    </div>
+        </section>
+        {% endif %}
+    </aside>
 </div>
-<!-- Edit Request Modal -->
-<div class="modal fade" id="editRequestModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/requests/{{ req.id }}/edit" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">提出依頼の編集</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    {% set r = req %}
-                    {% include "staff/_request_fields.html" %}
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">保存</button>
-                </div>
-            </form>
+
+{# ------------------------------------------------------------- dialogs #}
+<dialog class="modal" id="revisionDialog" aria-labelledby="revisionTitle">
+    <form action="/staff/requests/{{ req.id }}/status" method="post">
+        {{ ui.csrf() }}
+        <input type="hidden" name="status" value="needs_revision">
+        <div class="modal-header">
+            <h2 id="revisionTitle">修正を依頼する</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
         </div>
-    </div>
-</div>
+        <div class="modal-body">
+            <div class="field">
+                <label for="revision-comment" class="req">修正してほしい内容</label>
+                <textarea name="comment" id="revision-comment" class="textarea" rows="6" required autofocus
+                          placeholder="例: ロゴの背景を透過したPNGで再提出をお願いします。"></textarea>
+                <span class="hint">このコメントはクライアントの提出画面にそのまま表示されます。</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">{{ ui.icon('send', 'icon-sm') }}修正を依頼</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="modal modal-lg" id="editRequestDialog" aria-labelledby="editRequestTitle">
+    <form action="/staff/requests/{{ req.id }}/edit" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="editRequestTitle">提出依頼の編集</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
+        </div>
+        <div class="modal-body">
+            {% set r = req %}
+            {% include "staff/_request_fields.html" %}
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+    </form>
+    <form action="/staff/requests/{{ req.id }}/delete" method="post" class="modal-danger"
+          data-confirm="「{{ req.title }}」と、その提出ファイル・履歴をすべて削除します。元に戻せません。よろしいですか？">
+        {{ ui.csrf() }}
+        <div class="row-between">
+            <span class="small text-danger">依頼を削除すると、提出ファイルと履歴も削除されます。</span>
+            <button type="submit" class="btn btn-sm btn-danger">{{ ui.icon('trash', 'icon-sm') }}依頼を削除</button>
+        </div>
+    </form>
+</dialog>
 {% endblock %}

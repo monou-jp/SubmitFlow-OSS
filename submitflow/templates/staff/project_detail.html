@@ -1,251 +1,244 @@
-{% extends "base.html" %}
-
+{% extends "layout_staff.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ project.name }}{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb">
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="/staff/projects">案件一覧</a></li>
-    <li class="breadcrumb-item active">{{ project.name }}</li>
-  </ol>
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="/staff/projects">案件</a><span class="sep">/</span>
+    <a href="/staff/clients/{{ project.org.id }}/users">{{ project.org.name }}</a><span class="sep">/</span>
+    <span>{{ project.name }}</span>
 </nav>
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="mb-0">案件詳細: {{ project.name }}</h2>
-    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newRequestModal">提出依頼を作成</button>
+<div class="page-header">
+    <div>
+        <h1>{{ project.name }}</h1>
+        <p class="subtitle">{{ ui.icon('briefcase', 'icon-sm') }} {{ project.org.name }} ・ 登録日 {{ project.created_at.strftime('%Y/%m/%d') }}</p>
+    </div>
+    <div class="page-actions">
+        <button type="button" class="btn" data-dialog-open="editProjectDialog">{{ ui.icon('edit', 'icon-sm') }}編集</button>
+        <button type="button" class="btn btn-primary" data-dialog-open="newRequestDialog">{{ ui.icon('plus') }}提出依頼を追加</button>
+    </div>
 </div>
 
-<div class="row">
-    <div class="col-md-4">
-        <div class="card mb-4">
-            <div class="card-header">案件情報</div>
+<div class="split">
+    <div class="stack">
+        {% if summary.total %}
+        <section class="card">
             <div class="card-body">
-                <p><strong>クライアント:</strong> {{ project.org.name }}</p>
-                <p><strong>登録日:</strong> {{ project.created_at.strftime('%Y-%m-%d') }}</p>
-                {% if project.description %}<p class="small text-muted pre-wrap">{{ project.description }}</p>{% endif %}
-                <button type="button" class="btn btn-sm btn-outline-secondary w-100" data-bs-toggle="modal" data-bs-target="#editProjectModal">案件情報を編集</button>
+                {{ ui.progress(summary, show_legend=True) }}
             </div>
-        </div>
+        </section>
+        {% endif %}
 
-        <div class="card mb-4">
-            <div class="card-header">担当スタッフ</div>
-            <div class="card-body">
-                <ul class="list-group list-group-flush mb-3">
-                    {% for ps in project.assigned_staffs %}
-                    <li class="list-group-item small">{{ ps.staff.display_name }}</li>
-                    {% endfor %}
-                    {% if not project.assigned_staffs.count() %}
-                    <li class="list-group-item small text-muted">担当者未設定 (全員が閲覧可)</li>
-                    {% endif %}
-                </ul>
-                {% if user.role == 'staff_admin' %}
-                <button type="button" class="btn btn-sm btn-outline-primary w-100" data-bs-toggle="modal" data-bs-target="#assignStaffModal">
-                    担当者を変更
-                </button>
-                {% endif %}
+        <section class="card">
+            <div class="card-header">
+                <h2>{{ ui.icon('file-text') }}提出依頼</h2>
+                <span class="muted small">{{ requests | length }} 件 ・ ↑↓で並び替え</span>
             </div>
-        </div>
-
-        <div class="card mb-4">
-            <div class="card-header">エクスポート</div>
-            <div class="card-body">
-                <div class="d-grid gap-2">
-                    <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#downloadZipModal">
-                        ZIP一括ダウンロード
-                    </button>
-                    <a href="/staff/projects/{{ project.id }}/export.csv" class="btn btn-outline-secondary">CSV出力</a>
-                    <a href="/staff/projects/{{ project.id }}/export.html" target="_blank" class="btn btn-outline-secondary">印刷用HTML</a>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-8">
-        <div class="card">
-            <div class="card-header">提出依頼（リクエスト）一覧</div>
-            <div class="card-body p-0">
-                <table class="table table-hover mb-0">
+            {% if requests %}
+            <div class="table-wrap">
+                <table class="table">
                     <thead>
                         <tr>
-                            <th>並び</th>
-                            <th>タイトル</th>
+                            <th class="col-order"><span class="sr-only">並び順</span></th>
+                            <th>依頼</th>
                             <th>期限</th>
                             <th>状態</th>
-                            <th>操作</th>
+                            <th>最終提出</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for req in requests %}
-                        <tr>
-                            <td>
-                                <div class="btn-group btn-group-sm">
-                                    <form action="/staff/requests/{{ req.id }}/move_up" method="post" style="display:inline;">
-                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                        <button type="submit" class="btn btn-light" {% if loop.first %}disabled{% endif %}>↑</button>
-                                    </form>
-                                    <form action="/staff/requests/{{ req.id }}/move_down" method="post" style="display:inline;">
-                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                        <button type="submit" class="btn btn-light" {% if loop.last %}disabled{% endif %}>↓</button>
-                                    </form>
-                                </div>
-                            </td>
-                            <td>
-                                {{ req.title }}
-                                {% if req.is_required %}<span class="badge bg-danger">{{ ui_labels.required_label }}</span>{% endif %}
-                            </td>
-                            <td>{{ req.due_date or '-' }}</td>
-                            <td>
-                                {% if req.status == 'pending' %}<span class="badge bg-warning text-dark">{{ ui_labels.status_pending }}</span>
-                                {% elif req.status == 'submitted' %}<span class="badge bg-info text-dark">{{ ui_labels.status_submitted }}</span>
-                                {% elif req.status == 'checked' %}<span class="badge bg-success">{{ ui_labels.status_checked }}</span>
-                                {% elif req.status == 'needs_revision' %}<span class="badge bg-danger">{{ ui_labels.status_needs_revision }}</span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <a href="/staff/requests/{{ req.id }}" class="btn btn-sm btn-outline-primary">詳細</a>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                        {% if not project.requests.count() %}
-                        <tr><td colspan="5" class="text-center p-4">リクエストがありません</td></tr>
-                        {% endif %}
+                    {% for req in requests %}
+                    {% set sub = latest.get(req.id) %}
+                    <tr>
+                        <td class="col-order">
+                            <div class="btn-group">
+                                <form action="/staff/requests/{{ req.id }}/move_up" method="post">
+                                    {{ ui.csrf() }}
+                                    <button type="submit" class="btn btn-sm btn-icon" {{ 'disabled' if loop.first }} aria-label="上へ">{{ ui.icon('arrow-up', 'icon-sm') }}</button>
+                                </form>
+                                <form action="/staff/requests/{{ req.id }}/move_down" method="post">
+                                    {{ ui.csrf() }}
+                                    <button type="submit" class="btn btn-sm btn-icon" {{ 'disabled' if loop.last }} aria-label="下へ">{{ ui.icon('arrow-down', 'icon-sm') }}</button>
+                                </form>
+                            </div>
+                        </td>
+                        <td class="title-cell">
+                            <a href="/staff/requests/{{ req.id }}">{{ req.title }}</a>
+                            <div class="row mt-0">{{ ui.kind(req.kind) }} {{ ui.required_badge(req.is_required) }}</div>
+                        </td>
+                        <td>{{ ui.due(req.due_date, req.status) }}</td>
+                        <td>{{ ui.status_badge(req.status, staff=True) }}</td>
+                        <td class="small">
+                            {% if sub %}
+                            <span class="nowrap">{{ sub.created_at.strftime('%m/%d %H:%M') }}</span>
+                            <div class="sub truncate">{{ sub.orig_filename or 'テキスト' }}</div>
+                            {% else %}<span class="muted">—</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
                     </tbody>
                 </table>
             </div>
-        </div>
-    </div>
-</div>
-
-<!-- ZIP Download Modal -->
-<div class="modal fade" id="downloadZipModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/projects/{{ project.id }}/download.zip" method="get">
-                <div class="modal-header">
-                    <h5 class="modal-title">ZIP一括ダウンロード</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="small text-muted">最新の提出ファイルをまとめてZIP生成します。テキスト提出は .txt ファイルとして含まれます。</p>
-                    <div class="mb-3">
-                        <label class="form-label d-block">含めるステータス</label>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" name="status" value="submitted" id="status_submitted" checked>
-                            <label class="form-check-label" for="status_submitted">提出済み</label>
-                        </div>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" name="status" value="checked" id="status_checked" checked>
-                            <label class="form-check-label" for="status_checked">確認済み</label>
-                        </div>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" name="status" value="needs_revision" id="status_revision" checked>
-                            <label class="form-check-label" for="status_revision">要再提出</label>
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="required" value="1" id="required_only">
-                            <label class="form-check-label" for="required_only">必須項目のみに限定</label>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-success">ダウンロード開始</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- New Request Modal -->
-<div class="modal fade" id="newRequestModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/projects/{{ project.id }}/requests/new" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">新規提出依頼</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    {% set r = None %}
-                    {% include "staff/_request_fields.html" %}
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">作成</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-<!-- Edit Project Modal -->
-<div class="modal fade" id="editProjectModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/projects/{{ project.id }}/edit" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">案件情報の編集</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">案件名</label>
-                        <input type="text" name="name" class="form-control" required maxlength="200" value="{{ project.name }}">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">説明（クライアントにも表示されます）</label>
-                        <textarea name="description" class="form-control" rows="4">{{ project.description or '' }}</textarea>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">保存</button>
-                </div>
-            </form>
-            {% if user.role == 'staff_admin' %}
-            <div class="modal-body border-top">
-                <form action="/staff/projects/{{ project.id }}/delete" method="post" onsubmit="return confirm('この案件と、すべての提出依頼・提出ファイルを削除します。元に戻せません。よろしいですか？');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button type="submit" class="btn btn-outline-danger btn-sm">この案件を削除する</button>
-                    <div class="form-text">提出依頼・提出ファイル・履歴もすべて削除されます。</div>
-                </form>
-            </div>
+            {% else %}
+            {% call ui.empty('file-text', '提出依頼がありません', 'ロゴデータ・原稿・写真など、クライアントに提出してほしいものを依頼として追加します。') %}
+                <button type="button" class="btn btn-primary" data-dialog-open="newRequestDialog">{{ ui.icon('plus') }}最初の依頼を追加</button>
+            {% endcall %}
             {% endif %}
-        </div>
+        </section>
     </div>
+
+    <aside class="stack">
+        <section class="card">
+            <div class="card-header"><h3>{{ ui.icon('download') }}回収・出力</h3></div>
+            <div class="card-body stack-sm">
+                <button type="button" class="btn btn-block" data-dialog-open="zipDialog" {{ 'disabled' if not summary.total }}>{{ ui.icon('archive', 'icon-sm') }}ZIP で一括ダウンロード</button>
+                <a href="/staff/projects/{{ project.id }}/export.csv" class="btn btn-block">{{ ui.icon('file-text', 'icon-sm') }}CSV で出力</a>
+                <a href="/staff/projects/{{ project.id }}/export.html" target="_blank" rel="noopener" class="btn btn-block">{{ ui.icon('printer', 'icon-sm') }}印刷用一覧</a>
+            </div>
+        </section>
+
+        {% if project.description %}
+        <section class="card">
+            <div class="card-header"><h3>{{ ui.icon('info') }}案件の説明</h3></div>
+            <div class="card-body small pre-wrap">{{ project.description }}</div>
+        </section>
+        {% endif %}
+
+        <section class="card">
+            <div class="card-header">
+                <h3>{{ ui.icon('users') }}担当スタッフ</h3>
+                {% if user.role == 'staff_admin' %}<button type="button" class="btn btn-sm btn-ghost" data-dialog-open="assignDialog">変更</button>{% endif %}
+            </div>
+            <div class="card-body small">
+                {% if assigned %}
+                <div class="stack-sm">
+                {% for s in assigned %}<div class="row row-nowrap">{{ ui.avatar(s.display_name) }}<span>{{ s.display_name }}</span></div>{% endfor %}
+                </div>
+                {% else %}
+                <span class="muted">未設定（スタッフ全員が閲覧できます）</span>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-header">
+                <h3>{{ ui.icon('briefcase') }}クライアントのログイン</h3>
+                <a href="/staff/clients/{{ project.org.id }}/users" class="small">管理</a>
+            </div>
+            <div class="card-body small stack-sm">
+                {% set cusers = project.org.users | selectattr('is_active') | list %}
+                {% if cusers %}
+                <div>{% for u in cusers %}{{ u.display_name }}（{{ u.username }}）{{ '、' if not loop.last }}{% endfor %}</div>
+                {% else %}
+                <div class="text-warning">ログインできるユーザーがいません。クライアントのユーザーを作成してください。</div>
+                {% endif %}
+                <div class="hint">クライアントには次のURLとログイン情報を伝えてください。</div>
+                <code class="pre-wrap" id="clientLoginUrl">{{ base_url }}/client/login</code>
+                <button type="button" class="btn btn-sm" data-copy="clientLoginUrl">{{ ui.icon('copy', 'icon-sm') }}URLをコピー</button>
+            </div>
+        </section>
+    </aside>
 </div>
+
+{# ------------------------------------------------------------- dialogs #}
+<dialog class="modal modal-lg" id="newRequestDialog" aria-labelledby="newRequestTitle">
+    <form action="/staff/projects/{{ project.id }}/requests/new" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="newRequestTitle">提出依頼を追加</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
+        </div>
+        <div class="modal-body">
+            {% set r = None %}
+            {% include "staff/_request_fields.html" %}
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">追加する</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="modal" id="editProjectDialog" aria-labelledby="editProjectTitle">
+    <form action="/staff/projects/{{ project.id }}/edit" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="editProjectTitle">案件の編集</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
+        </div>
+        <div class="modal-body">
+            <div class="field">
+                <label for="ep-name" class="req">案件名</label>
+                <input type="text" name="name" id="ep-name" class="input" required maxlength="200" value="{{ project.name }}">
+            </div>
+            <div class="field">
+                <label for="ep-desc">説明</label>
+                <textarea name="description" id="ep-desc" class="textarea" rows="4">{{ project.description or '' }}</textarea>
+                <span class="hint">クライアントの画面にも表示されます。</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+    </form>
+    {% if user.role == 'staff_admin' %}
+    <form action="/staff/projects/{{ project.id }}/delete" method="post" class="modal-danger"
+          data-confirm="「{{ project.name }}」と、すべての提出依頼・提出ファイルを削除します。元に戻せません。よろしいですか？">
+        {{ ui.csrf() }}
+        <div class="row-between">
+            <span class="small text-danger">案件を削除すると、提出ファイルも含めて完全に削除されます。</span>
+            <button type="submit" class="btn btn-sm btn-danger">{{ ui.icon('trash', 'icon-sm') }}案件を削除</button>
+        </div>
+    </form>
+    {% endif %}
+</dialog>
+
+<dialog class="modal" id="zipDialog" aria-labelledby="zipTitle">
+    <form action="/staff/projects/{{ project.id }}/download.zip" method="get">
+        <div class="modal-header">
+            <h2 id="zipTitle">ZIP で一括ダウンロード</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
+        </div>
+        <div class="modal-body">
+            <p class="small muted">各依頼の<strong>最新の</strong>提出物をまとめます。テキストの提出は .txt ファイルになります。</p>
+            <div class="field">
+                <span class="label">含める状態</span>
+                <label class="check"><input type="checkbox" name="status" value="checked" checked>{{ ui_labels.status_checked }}</label>
+                <label class="check"><input type="checkbox" name="status" value="submitted" checked>確認待ち（{{ ui_labels.status_submitted }}）</label>
+                <label class="check"><input type="checkbox" name="status" value="needs_revision">{{ ui_labels.status_needs_revision }}</label>
+            </div>
+            <label class="check"><input type="checkbox" name="required" value="1">{{ ui_labels.required_label }}の依頼のみ</label>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">{{ ui.icon('download', 'icon-sm') }}ダウンロード</button>
+        </div>
+    </form>
+</dialog>
 
 {% if user.role == 'staff_admin' %}
-<!-- Assign Staff Modal -->
-<div class="modal fade" id="assignStaffModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/projects/{{ project.id }}/assign_staff" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">担当スタッフの割当</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="small text-muted">この案件を閲覧・編集できるスタッフを選択してください（管理者は常に全案件にアクセス可能です）。</p>
-                    <div class="list-group">
-                        {% for s in all_staffs %}
-                        {% if s.role != 'staff_admin' %}
-                        <label class="list-group-item">
-                            <input class="form-check-input me-1" type="checkbox" name="staff_ids" value="{{ s.id }}" {% if s.id in assigned_staff_ids %}checked{% endif %}>
-                            {{ s.display_name }} ({{ s.username }})
-                        </label>
-                        {% endif %}
-                        {% endfor %}
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">保存</button>
-                </div>
-            </form>
+<dialog class="modal" id="assignDialog" aria-labelledby="assignTitle">
+    <form action="/staff/projects/{{ project.id }}/assign_staff" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="assignTitle">担当スタッフ</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
         </div>
-    </div>
-</div>
+        <div class="modal-body">
+            <p class="small muted">「担当案件のみ閲覧」設定が有効な場合、ここで選んだ担当者だけがこの案件を閲覧・操作できます。管理者は常にすべての案件にアクセスできます。</p>
+            <div class="stack-sm">
+            {% for s in all_staffs if s.role != 'staff_admin' %}
+                <label class="check"><input type="checkbox" name="staff_ids" value="{{ s.id }}" {{ 'checked' if s.id in assigned_staff_ids }}>{{ s.display_name }} <span class="muted">（{{ s.username }}）</span></label>
+            {% else %}
+                <p class="muted small mb-0">担当者（管理者以外のスタッフ）が登録されていません。</p>
+            {% endfor %}
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+    </form>
+</dialog>
 {% endif %}
 {% endblock %}

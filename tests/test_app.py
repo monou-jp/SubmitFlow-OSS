@@ -1,4 +1,5 @@
 import io
+import re
 import os
 import unittest
 import zipfile
@@ -6,7 +7,7 @@ import zipfile
 from helpers import AppTestCase, Client, STRONG_PASSWORD
 
 from submitflow import settings
-from submitflow.models import MaterialRequest, Submission, StaffUser, ReminderLog, Project, ClientOrg
+from submitflow.models import MaterialRequest, Submission, StaffUser, ReminderLog, Project, ClientOrg, ClientUser
 
 
 class TestConfiguration(unittest.TestCase):
@@ -224,7 +225,7 @@ class TestStaffFeatures(AppTestCase):
         res = self.client.post(f'/staff/requests/{self.req.id}/remind_mark',
                                headers={'Referer': 'https://evil.example.com/staff/phish'})
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.location, '/staff/reminders')
+        self.assertTrue(res.location.startswith('/staff/reminders'), res.location)
 
     def test_reminder_message_links_to_client_request(self):
         settings.BASE_URL = 'https://submit.example.com'
@@ -330,6 +331,91 @@ class TestSeed(AppTestCase):
         self.assertEqual(res.status_code, 303)
         sub = Submission.select().where(Submission.file_path.is_null(False)).first()
         self.assertEqual(self.client.get(f'/staff/submissions/{sub.id}/download').status_code, 200)
+
+
+class TestUI(AppTestCase):
+    """画面の作り（CSP 準拠・集計表示・導線）の確認。"""
+
+    INLINE_PATTERNS = [
+        re.compile(r'<script(?![^>]*\bsrc=)[^>]*>', re.I),        # インラインスクリプト
+        re.compile(r'\sstyle\s*=', re.I),                         # style 属性
+        re.compile(r'\son[a-z]+\s*=', re.I),                      # onclick などのイベント属性
+        re.compile(r'<style\b', re.I),                            # <style> 要素
+    ]
+
+    def setUp(self):
+        super().setUp()
+        from submitflow.seed import seed
+        seed()
+
+    def assert_csp_compliant(self, res, path):
+        self.assertEqual(res.status_code, 200, f'{path}: {res.text[:300]}')
+        self.assertIn("script-src 'self'", res.header('Content-Security-Policy') or '', path)
+        for pattern in self.INLINE_PATTERNS:
+            m = pattern.search(res.text)
+            self.assertIsNone(m, f'{path}: CSP に反する記述 {m.group(0) if m else ""}')
+
+    def test_staff_pages_are_csp_compliant(self):
+        self.client.login('staff', 'admin', 'admin_pass_1234')
+        project = Project.select().first()
+        req = MaterialRequest.select().first()
+        org = ClientOrg.select().first()
+        for path in ('/staff/', '/staff/projects', '/staff/projects?filter=all', f'/staff/projects/{project.id}',
+                     f'/staff/requests/{req.id}', '/staff/reminders', '/staff/clients',
+                     f'/staff/clients/{org.id}/users', '/staff/users', '/staff/settings', '/staff/account',
+                     f'/staff/projects/{project.id}/export.html'):
+            self.assert_csp_compliant(self.client.get(path), path)
+
+    def test_client_and_public_pages_are_csp_compliant(self):
+        for path in ('/', '/staff/login', '/client/login', '/nope'):
+            res = self.client.get(path)
+            if path == '/nope':
+                self.assertEqual(res.status_code, 404)
+                continue
+            self.assert_csp_compliant(res, path)
+        self.client.login('client', 'user1@example.com', 'user_pass_1234')
+        cuser = ClientUser.get(ClientUser.username == 'user1@example.com')
+        project = Project.get(Project.org == cuser.org)
+        req = project.requests.first()
+        for path in ('/client/', f'/client/projects/{project.id}', f'/client/requests/{req.id}', '/client/account'):
+            self.assert_csp_compliant(self.client.get(path), path)
+
+    def test_static_assets(self):
+        for path in ('/static/app.css', '/static/app.js', '/static/favicon.svg'):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+
+    def test_dashboard_shows_awaiting_review(self):
+        self.client.login('staff', 'admin', 'admin_pass_1234')
+        awaiting = MaterialRequest.get(MaterialRequest.status == 'submitted')
+        text = self.client.get('/staff/').text
+        self.assertIn('確認待ちの提出物', text)
+        self.assertIn(f'/staff/requests/{awaiting.id}', text)
+
+    def test_project_filters(self):
+        self.client.login('staff', 'admin', 'admin_pass_1234')
+        self.assertIn('採用特設サイト構築', self.client.get('/staff/projects?filter=all').text)
+        self.assertNotIn('採用特設サイト構築', self.client.get('/staff/projects?filter=done').text)
+        from urllib.parse import quote
+        text = self.client.get('/staff/projects?filter=all&q=' + quote('コーポレート')).text
+        self.assertIn('コーポレートサイトリニューアル', text)
+        self.assertNotIn('新製品パンフレット制作', text)
+
+    def test_client_project_groups_todo_first(self):
+        self.client.login('client', 'user1@example.com', 'user_pass_1234')
+        cuser = ClientUser.get(ClientUser.username == 'user1@example.com')
+        project = Project.get(Project.org == cuser.org)
+        text = self.client.get(f'/client/projects/{project.id}').text
+        self.assertIn('ご対応をお願いしているもの', text)
+        self.assertIn('提出期限', text)
+        self.assertLess(text.index('ご対応をお願いしているもの'), text.index('提出済み（'))
+
+    def test_client_submit_returns_to_project(self):
+        self.client.login('client', 'user1@example.com', 'user_pass_1234')
+        req = MaterialRequest.get(MaterialRequest.status == 'pending', MaterialRequest.kind != 'text')
+        res = self.client.post(f'/client/requests/{req.id}/submit', {}, files={'file': ('logo.png', b'data')})
+        self.assertEqual(res.status_code, 303)
+        self.assertTrue(res.location.startswith(f'/client/projects/{req.project_id}'), res.location)
+        self.assertIn('提出が完了しました', self.client.get(res.location).text)
 
 
 if __name__ == '__main__':

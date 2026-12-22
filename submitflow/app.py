@@ -11,6 +11,12 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+    "form-action 'self'; frame-ancestors 'none'"
+)
+
 # デモモードでも許可する POST
 DEMO_ALLOWED_POSTS = {'/staff/login', '/client/login', '/staff/logout', '/client/logout'}
 
@@ -118,6 +124,8 @@ def _build_app():
     def security_headers():
         response.set_header('X-Content-Type-Options', 'nosniff')
         response.set_header('X-Frame-Options', 'DENY')
+        # 画面はインラインスクリプト・インラインスタイルを使わない設計のため、厳しい CSP をかけられる
+        response.set_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
         response.set_header('Referrer-Policy', 'same-origin')
         if request.path.startswith(('/staff', '/client')):
             response.set_header('Cache-Control', 'no-store')

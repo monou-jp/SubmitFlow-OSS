@@ -1,0 +1,41 @@
+{% import "_macros.html" as ui with context %}
+<dialog class="modal" id="newProjectDialog" aria-labelledby="newProjectTitle">
+    <form action="/staff/projects/new" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="newProjectTitle">新しい案件</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
+        </div>
+        <div class="modal-body">
+            {% set org_list = orgs | list %}
+            {% if org_list %}
+            <div class="field">
+                <label for="np-org" class="req">クライアント</label>
+                <select name="org_id" id="np-org" class="select" required>
+                    <option value="">選択してください</option>
+                    {% for org in org_list %}
+                    <option value="{{ org.id }}" {{ 'selected' if preset_org_id == org.id }}>{{ org.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="np-name" class="req">案件名</label>
+                <input type="text" name="name" id="np-name" class="input" required maxlength="200" placeholder="例: コーポレートサイトリニューアル">
+            </div>
+            <div class="field">
+                <label for="np-desc">説明</label>
+                <textarea name="description" id="np-desc" class="textarea" rows="3" placeholder="案件の概要や全体的なお願い事項（クライアントにも表示されます）"></textarea>
+            </div>
+            {% else %}
+            <div class="alert alert-warning mb-0">
+                {{ ui.icon('alert-triangle') }}
+                <div class="alert-body">先にクライアントを登録してください。<br><a href="/staff/clients">クライアント管理へ</a></div>
+            </div>
+            {% endif %}
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            {% if org_list %}<button type="submit" class="btn btn-primary">作成して依頼を追加</button>{% endif %}
+        </div>
+    </form>
+</dialog>

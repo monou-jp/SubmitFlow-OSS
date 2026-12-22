@@ -1,150 +1,182 @@
-{% extends "base.html" %}
-
+{% extends "layout_staff.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ org.name }}{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb">
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="/staff/clients">クライアント一覧</a></li>
-    <li class="breadcrumb-item active">{{ org.name }} ユーザー管理</li>
-  </ol>
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="/staff/clients">クライアント</a><span class="sep">/</span><span>{{ org.name }}</span>
 </nav>
-
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-    <h2 class="mb-0">{{ org.name }} ユーザー管理</h2>
-    <div class="d-flex gap-2">
-        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editOrgModal">組織情報を編集</button>
-        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newUserModal">提出者ユーザー追加</button>
+<div class="page-header">
+    <div>
+        <h1>{{ org.name }}</h1>
+        <p class="subtitle">登録日 {{ org.created_at.strftime('%Y/%m/%d') }}</p>
+    </div>
+    <div class="page-actions">
+        <button type="button" class="btn" data-dialog-open="editOrgDialog">{{ ui.icon('edit', 'icon-sm') }}編集</button>
+        <button type="button" class="btn btn-primary" data-dialog-open="newProjectDialog">{{ ui.icon('plus') }}この組織の案件を作成</button>
     </div>
 </div>
 
-<div class="table-responsive bg-white shadow-sm rounded">
-    <table class="table table-hover mb-0">
-        <thead class="table-light">
-            <tr>
-                <th>ユーザー名</th>
-                <th>表示名</th>
-                <th>状態</th>
-                <th>登録日</th>
-                <th>操作</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for u in org.users %}
-            <tr {% if not u.is_active %}class="table-light text-muted"{% endif %}>
-                <td>{{ u.username }}</td>
-                <td>{{ u.display_name }}</td>
-                <td>
-                    {% if u.is_active %}<span class="badge bg-success">有効</span>
-                    {% else %}<span class="badge bg-danger">無効</span>
-                    {% endif %}
-                </td>
-                <td>{{ u.created_at.strftime('%Y-%m-%d') }}</td>
-                <td class="d-flex gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#resetClientPass{{ u.id }}">パスワード再設定</button>
-                    <form action="/staff/clients/users/{{ u.id }}/toggle" method="post" style="display:inline;">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
-                            {% if u.is_active %}無効化{% else %}有効化{% endif %}
-                        </button>
-                    </form>
-                </td>
-            </tr>
+<div class="split">
+    <section class="card">
+        <div class="card-header">
+            <h2>{{ ui.icon('folder') }}案件</h2>
+            <span class="muted small">{{ projects | length }} 件</span>
+        </div>
+        {% if projects %}
+        <ul class="list">
+            {% for p in projects %}
+            {% set s = summaries[p.id] %}
+            <li>
+                <a class="list-item" href="/staff/projects/{{ p.id }}">
+                    <span class="grow">
+                        <span class="row-between">
+                            <span class="title">{{ p.name }}</span>
+                            {% if s.submitted %}<span class="badge badge-submitted">確認待ち {{ s.submitted }}</span>{% endif %}
+                        </span>
+                        {% if s.total %}
+                        <progress class="bar mt-1" value="{{ s.checked }}" max="{{ s.total }}">{{ s.progress }}%</progress>
+                        <span class="progress-meta"><span>{{ s.checked }}/{{ s.total }} 件確認済み</span><span>{{ s.progress }}%</span></span>
+                        {% else %}<span class="meta">提出依頼なし</span>{% endif %}
+                    </span>
+                    <span class="chev">{{ ui.icon('chevron-right', 'icon-sm') }}</span>
+                </a>
+            </li>
             {% endfor %}
-            {% if not org.users.count() %}
-            <tr><td colspan="5" class="text-center p-4">ユーザーが登録されていません</td></tr>
-            {% endif %}
-        </tbody>
-    </table>
+        </ul>
+        {% else %}
+        {% call ui.empty('folder', '案件はありません') %}
+            <button type="button" class="btn btn-sm btn-primary" data-dialog-open="newProjectDialog">{{ ui.icon('plus', 'icon-sm') }}案件を作成</button>
+        {% endcall %}
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <h2>{{ ui.icon('users') }}ログインユーザー</h2>
+            <button type="button" class="btn btn-sm btn-primary" data-dialog-open="newUserDialog">{{ ui.icon('user-plus', 'icon-sm') }}追加</button>
+        </div>
+        {% if users %}
+        <ul class="list">
+            {% for u in users %}
+            <li class="list-item">
+                {{ ui.avatar(u.display_name) }}
+                <span class="grow">
+                    <span class="title">{{ u.display_name }}</span>
+                    {% if not u.is_active %}<span class="badge badge-inactive">無効</span>{% endif %}<br>
+                    <span class="meta">{{ u.username }}</span>
+                </span>
+                <span class="row row-nowrap">
+                    <button type="button" class="btn btn-sm btn-ghost btn-icon" data-dialog-open="resetPass{{ u.id }}" title="パスワード再設定" aria-label="{{ u.display_name }} のパスワード再設定">{{ ui.icon('key', 'icon-sm') }}</button>
+                    <form action="/staff/clients/users/{{ u.id }}/toggle" method="post" class="inline"
+                          data-confirm="{{ u.display_name }} さんを{{ '無効化（ログイン不可に）' if u.is_active else '有効化' }}しますか？">
+                        {{ ui.csrf() }}
+                        <button type="submit" class="btn btn-sm {{ 'btn-ghost' if u.is_active else '' }}">{{ '無効化' if u.is_active else '有効化' }}</button>
+                    </form>
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        {% call ui.empty('user-plus', 'ログインユーザーがいません', 'このクライアントが提出画面にログインするためのユーザーを作成してください。') %}
+            <button type="button" class="btn btn-sm btn-primary" data-dialog-open="newUserDialog">{{ ui.icon('user-plus', 'icon-sm') }}ユーザーを追加</button>
+        {% endcall %}
+        {% endif %}
+        <div class="card-footer small">
+            <span class="muted">ログインURL:</span> <code id="clientLoginUrl">{{ base_url }}/client/login</code>
+            <button type="button" class="btn btn-sm btn-ghost" data-copy="clientLoginUrl">{{ ui.icon('copy', 'icon-sm') }}コピー</button>
+        </div>
+    </section>
 </div>
 
-<!-- New User Modal -->
-<div class="modal fade" id="newUserModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/clients/{{ org.id }}/users/new" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">新規提出者ユーザー作成</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">ユーザー名 (ログインID)</label>
-                        <input type="text" name="username" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">表示名</label>
-                        <input type="text" name="display_name" class="form-control" required placeholder="例: 広報部 担当A">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">初期パスワード (12文字以上・英大文字/英小文字/数字を含む)</label>
-                        <input type="password" name="password" class="form-control" required minlength="12">
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">作成</button>
-                </div>
-            </form>
+{# ------------------------------------------------------------- dialogs #}
+<dialog class="modal" id="newUserDialog" aria-labelledby="newUserTitle">
+    <form action="/staff/clients/{{ org.id }}/users/new" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="newUserTitle">ログインユーザーを追加</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
         </div>
-    </div>
-</div>
-{% for u in org.users %}
-<div class="modal fade" id="resetClientPass{{ u.id }}" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/clients/users/{{ u.id }}/reset_password" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">パスワード再設定: {{ u.display_name }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <label class="form-label">新しいパスワード (12文字以上・英大文字/英小文字/数字を含む)</label>
-                    <input type="password" name="password" class="form-control" required minlength="12" autocomplete="new-password">
-                    <div class="form-text">新しいパスワードはクライアント様へ安全な方法でお伝えください。</div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">設定</button>
-                </div>
-            </form>
+        <div class="modal-body">
+            <div class="field">
+                <label for="nu-display" class="req">表示名</label>
+                <input type="text" name="display_name" id="nu-display" class="input" required maxlength="100" placeholder="例: 広報部 山田様">
+            </div>
+            <div class="field">
+                <label for="nu-username" class="req">ユーザー名（ログインID）</label>
+                <input type="text" name="username" id="nu-username" class="input" required maxlength="150" autocomplete="off" placeholder="例: yamada@example.com">
+                <span class="hint">メールアドレスなど、クライアントが覚えやすいものにしてください。</span>
+            </div>
+            <div class="field">
+                <label for="nu-password" class="req">初期パスワード</label>
+                <input type="text" name="password" id="nu-password" class="input" required minlength="12" autocomplete="off" spellcheck="false">
+                <span class="hint">12文字以上・英大文字/英小文字/数字を含む。クライアントは「アカウント設定」から変更できます。</span>
+            </div>
         </div>
-    </div>
-</div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">作成</button>
+        </div>
+    </form>
+</dialog>
+
+{% for u in users %}
+<dialog class="modal" id="resetPass{{ u.id }}" aria-labelledby="resetPassTitle{{ u.id }}">
+    <form action="/staff/clients/users/{{ u.id }}/reset_password" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="resetPassTitle{{ u.id }}">パスワード再設定: {{ u.display_name }}</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
+        </div>
+        <div class="modal-body">
+            <div class="field">
+                <label for="rp-{{ u.id }}" class="req">新しいパスワード</label>
+                <input type="text" name="password" id="rp-{{ u.id }}" class="input" required minlength="12" autocomplete="off" spellcheck="false">
+                <span class="hint">12文字以上・英大文字/英小文字/数字を含む。新しいパスワードはクライアントへ安全な方法でお伝えください。</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">再設定</button>
+        </div>
+    </form>
+</dialog>
 {% endfor %}
 
-<!-- Edit Org Modal -->
-<div class="modal fade" id="editOrgModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/clients/{{ org.id }}/edit" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">組織情報の編集</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <label class="form-label">組織名</label>
-                    <input type="text" name="name" class="form-control" required maxlength="200" value="{{ org.name }}">
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">保存</button>
-                </div>
-            </form>
-            {% if user.role == 'staff_admin' %}
-            <div class="modal-body border-top">
-                {% if org.projects.count() %}
-                <p class="small text-muted mb-0">案件が {{ org.projects.count() }} 件あるため、この組織は削除できません。</p>
-                {% else %}
-                <form action="/staff/clients/{{ org.id }}/delete" method="post" onsubmit="return confirm('この組織と所属ユーザーを削除します。よろしいですか？');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button type="submit" class="btn btn-outline-danger btn-sm">この組織を削除する</button>
-                </form>
-                {% endif %}
-            </div>
-            {% endif %}
+<dialog class="modal" id="editOrgDialog" aria-labelledby="editOrgTitle">
+    <form action="/staff/clients/{{ org.id }}/edit" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="editOrgTitle">クライアントの編集</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
         </div>
+        <div class="modal-body">
+            <div class="field">
+                <label for="eo-name" class="req">組織名</label>
+                <input type="text" name="name" id="eo-name" class="input" required maxlength="200" value="{{ org.name }}">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+    </form>
+    {% if user.role == 'staff_admin' %}
+    <div class="modal-danger small">
+        {% if org.projects.count() %}
+        <span class="text-danger">案件が {{ org.projects.count() }} 件あるため削除できません。先に案件を削除してください。</span>
+        {% else %}
+        <form action="/staff/clients/{{ org.id }}/delete" method="post" class="row-between"
+              data-confirm="「{{ org.name }}」と所属ユーザーを削除します。よろしいですか？">
+            {{ ui.csrf() }}
+            <span class="text-danger">組織と所属ユーザーを削除します。</span>
+            <button type="submit" class="btn btn-sm btn-danger">{{ ui.icon('trash', 'icon-sm') }}削除</button>
+        </form>
+        {% endif %}
     </div>
-</div>
+    {% endif %}
+</dialog>
+
+{% set orgs = [org] %}
+{% set preset_org_id = org.id %}
+{% include "staff/_new_project_dialog.html" %}
 {% endblock %}

@@ -1,40 +1,54 @@
 {% extends "base.html" %}
-
-{% block title %}ログイン - {{ portal_name }}{% endblock %}
-
-{% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-6 col-lg-4">
-        <div class="card shadow">
-            <div class="card-header bg-primary text-white">
-                <h4 class="mb-0 text-center">{{ portal_name }} ログイン</h4>
-            </div>
+{% import "_macros.html" as ui with context %}
+{% block title %}ログイン（{{ portal_name }}）{% endblock %}
+{% block body %}
+{% set is_client_portal = login_path.startswith('/client') %}
+<div class="auth">
+    <div class="auth-card">
+        <div class="auth-brand">{{ ui.brand('/') }}</div>
+        <div class="card">
             <div class="card-body">
+                <div class="auth-title">
+                    <h1>{{ portal_name }}ログイン</h1>
+                    <p>{% if is_client_portal %}ご案内したユーザー名とパスワードでログインしてください{% else %}制作担当者用の管理画面です{% endif %}</p>
+                </div>
+                {% include "_flash.html" %}
                 {% if demo_mode %}
-                    <div class="alert alert-info small">
-                        <strong>デモ用アカウント:</strong><br>
-                        【管理者】 admin / admin_pass_1234<br>
-                        【スタッフ】 staff1 / staff_pass_1234<br>
-                        【クライアント】 user1@example.com / user_pass_1234
+                <div class="alert alert-info demo-accounts">
+                    {{ ui.icon('info') }}
+                    <div class="alert-body">
+                        <div class="alert-title">デモ用アカウント</div>
+                        <table>
+                            {% if is_client_portal %}
+                            <tr><td>クライアント</td><td><code>user1@example.com</code> / <code>user_pass_1234</code></td></tr>
+                            {% else %}
+                            <tr><td>管理者</td><td><code>admin</code> / <code>admin_pass_1234</code></td></tr>
+                            <tr><td>担当者</td><td><code>staff1</code> / <code>staff_pass_1234</code></td></tr>
+                            {% endif %}
+                        </table>
                     </div>
+                </div>
                 {% endif %}
-
                 <form action="{{ login_path }}" method="post">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <div class="mb-3">
-                        <label for="username" class="form-label">ユーザー名</label>
-                        <input type="text" name="username" id="username" class="form-control" required autofocus autocomplete="username">
+                    {{ ui.csrf() }}
+                    <div class="field">
+                        <label for="username">ユーザー名</label>
+                        <input type="text" name="username" id="username" class="input" required autofocus
+                               autocomplete="username" autocapitalize="off" spellcheck="false">
                     </div>
-                    <div class="mb-3">
-                        <label for="password" class="form-label">パスワード</label>
-                        <input type="password" name="password" id="password" class="form-control" required autocomplete="current-password">
+                    <div class="field">
+                        <label for="password">パスワード</label>
+                        <input type="password" name="password" id="password" class="input" required autocomplete="current-password">
                     </div>
-                    <div class="d-grid">
-                        <button type="submit" class="btn btn-primary">ログイン</button>
-                    </div>
+                    <button type="submit" class="btn btn-primary btn-block btn-lg mt-1" data-loading="ログイン中…">ログイン</button>
                 </form>
             </div>
         </div>
+        <p class="portal-switch">
+            {% if is_client_portal %}制作担当者の方は <a href="/staff/login">こちら</a>
+            {% else %}クライアントの方は <a href="/client/login">こちら</a>{% endif %}<br>
+            パスワードを忘れた場合は、{{ '制作担当者' if is_client_portal else '管理者' }}にお問い合わせください。
+        </p>
     </div>
 </div>
 {% endblock %}

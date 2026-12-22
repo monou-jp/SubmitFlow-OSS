@@ -1,79 +1,53 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-    <meta charset="UTF-8">
-    <title>{{ project.name }} - 提出物一覧</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        @media print {
-            .no-print { display: none; }
-            body { font-size: 10pt; }
-        }
-    </style>
-</head>
-<body class="bg-white">
-    <div class="container my-5">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h1 class="h3 mb-1">提出物進捗一覧</h1>
-                <p class="text-muted mb-0">案件: {{ project.name }} | クライアント: {{ project.org.name }}</p>
-            </div>
-            <div class="no-print">
-                <button onclick="window.print()" class="btn btn-secondary">印刷 / PDF保存</button>
-            </div>
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ project.name }} 提出状況{% endblock %}
+{% block body_class %}print-page{% endblock %}
+{% block body %}
+<main class="content">
+    <div class="page-header">
+        <div>
+            <h1>提出状況一覧</h1>
+            <p class="subtitle">案件: {{ project.name }} ／ クライアント: {{ project.org.name }}</p>
         </div>
-
-        <table class="table table-bordered align-middle">
-            <thead class="table-light">
-                <tr>
-                    <th style="width: 5%;">No</th>
-                    <th style="width: 25%;">項目</th>
-                    <th style="width: 10%;">種別</th>
-                    <th style="width: 10%;">期限</th>
-                    <th style="width: 15%;">状態</th>
-                    <th style="width: 15%;">最新提出日</th>
-                    <th>内容/ファイル名</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for req in requests %}
-                {% set latest_sub = req.submissions.order_by(Submission.created_at.desc()).first() %}
-                <tr>
-                    <td class="text-center">{{ req.sort_order }}</td>
-                    <td>
-                        <strong>{{ req.title }}</strong>
-                        {% if req.is_required %}<span class="badge bg-danger ms-1">必須</span>{% endif %}
-                    </td>
-                    <td>{{ req.kind }}</td>
-                    <td>{{ req.due_date or '-' }}</td>
-                    <td>
-                        {% if req.status == 'pending' %}未提出
-                        {% elif req.status == 'submitted' %}提出済み
-                        {% elif req.status == 'checked' %}確認済み
-                        {% elif req.status == 'needs_revision' %}要再提出
-                        {% endif %}
-                    </td>
-                    <td>{{ latest_sub.created_at.strftime('%Y-%m-%d %H:%M') if latest_sub else '-' }}</td>
-                    <td class="small">
-                        {% if latest_sub %}
-                            {% if latest_sub.orig_filename %}
-                                <div><i class="bi bi-file-earmark"></i> {{ latest_sub.orig_filename }}</div>
-                            {% endif %}
-                            {% if latest_sub.text_body %}
-                                <div class="text-truncate" style="max-width: 300px;">{{ latest_sub.text_body }}</div>
-                            {% endif %}
-                        {% else %}
-                            <span class="text-muted">-</span>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-
-        <div class="mt-4 text-end text-muted small">
-            出力日時: {{ today.strftime('%Y-%m-%d %H:%M') }}
+        <div class="page-actions no-print">
+            <a href="/staff/projects/{{ project.id }}" class="btn">{{ ui.icon('chevron-left', 'icon-sm') }}案件に戻る</a>
+            <button type="button" class="btn btn-primary" data-print>{{ ui.icon('printer', 'icon-sm') }}印刷 / PDF保存</button>
         </div>
     </div>
-</body>
-</html>
+
+    <table class="print-table">
+        <thead>
+            <tr>
+                <th>No</th>
+                <th>依頼</th>
+                <th>提出方法</th>
+                <th>期限</th>
+                <th>状態</th>
+                <th>最新提出</th>
+                <th>内容 / ファイル名</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for req in requests %}
+        {% set latest_sub = req.submissions.order_by(Submission.created_at.desc()).first() %}
+        <tr>
+            <td class="nowrap">{{ loop.index }}</td>
+            <td><strong>{{ req.title }}</strong> {{ ui.required_badge(req.is_required) }}</td>
+            <td class="nowrap">{{ ui.kind_name(req.kind) }}</td>
+            <td class="nowrap">{{ req.due_date.strftime('%Y/%m/%d') if req.due_date else '-' }}</td>
+            <td class="nowrap">{{ ui.status_badge(req.status, staff=True) }}</td>
+            <td class="nowrap">{{ ui.datetime(latest_sub.created_at) if latest_sub else '-' }}</td>
+            <td class="small">
+                {% if latest_sub %}
+                    {% if latest_sub.orig_filename %}<div>{{ latest_sub.orig_filename }}</div>{% endif %}
+                    {% if latest_sub.text_body %}<div class="pre-wrap">{{ latest_sub.text_body | truncate(200) }}</div>{% endif %}
+                {% else %}-{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <p class="text-right small muted mt-2">出力日時: {{ now.strftime('%Y/%m/%d %H:%M') }}</p>
+</main>
+{% endblock %}

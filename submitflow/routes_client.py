@@ -11,7 +11,9 @@ from submitflow.auth import (
     require_client, check_csrf, set_session, clear_session, is_login_locked, record_login_attempt,
     authenticate, verify_password, check_password_strength, hash_password, client_ip,
 )
-from submitflow.web import view, base_context, form_value, content_disposition
+from submitflow.web import (
+    view, base_context, form_value, content_disposition, summarize, project_summaries, latest_submissions,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +23,7 @@ LOGIN_CONTEXT = {'portal_name': 'クライアント様', 'login_path': '/client/
 
 
 def client_context(user, **kwargs):
-    ctx = base_context(user=user, url_home='/client', url_logout='/client/logout', is_staff=False)
+    ctx = base_context(user=user, url_home='/client/', url_logout='/client/logout', is_staff=False)
     ctx.update(kwargs)
     return ctx
 
@@ -110,8 +112,11 @@ def account_change_password(user):
 @require_client
 @view('client/index.html')
 def index(user):
-    projects = Project.select().where(Project.org == user.org_id).order_by(Project.created_at.desc())
-    return client_context(user, projects=projects, active_page='client_index')
+    projects = list(Project.select().where(Project.org == user.org_id).order_by(Project.created_at.desc()))
+    summaries = project_summaries([p.id for p in projects])
+    total_todo = sum(summaries[p.id]['todo'] for p in projects)
+    return client_context(user, projects=projects, summaries=summaries, total_todo=total_todo,
+                          active_page='client_index')
 
 
 @client_app.get('/projects/<id:int>')
@@ -123,13 +128,21 @@ def project_detail(user, id):
         abort(404)
     if project.org_id != user.org_id:
         abort(403)
-    requests = project.requests.order_by(MaterialRequest.sort_order.asc(), MaterialRequest.created_at.asc())
-    return client_context(user, project=project, requests=requests, active_page='client_index')
+    requests = list(project.requests.order_by(MaterialRequest.sort_order.asc(), MaterialRequest.created_at.asc()))
+    # 「対応が必要なもの」と「提出済み・確認済み」に分けて表示する
+    todo = [r for r in requests if r.status in ('pending', 'needs_revision')]
+    todo.sort(key=lambda r: (r.status != 'needs_revision', r.due_date is None, r.due_date or datetime.date.max,
+                             r.sort_order))
+    done = [r for r in requests if r.status not in ('pending', 'needs_revision')]
+    return client_context(user, project=project, todo=todo, done=done, summary=summarize(requests),
+                          latest=latest_submissions([r.id for r in requests]), active_page='client_index')
 
 
 def _submit_context(user, req, **kwargs):
-    return client_context(user, req=req, allowed_extensions=sorted(settings.all_allowed_extensions()),
-                          active_page='client_index', **kwargs)
+    submissions = list(req.submissions.order_by(Submission.created_at.desc(), Submission.id.desc()))
+    return client_context(user, req=req, submissions=submissions,
+                          allowed_extensions=sorted(settings.all_allowed_extensions()),
+                          max_upload_bytes=settings.MAX_UPLOAD_BYTES, active_page='client_index', **kwargs)
 
 
 @client_app.get('/requests/<id:int>')
@@ -201,8 +214,9 @@ def request_submit(user, id):
         req.status = 'submitted'
         req.updated_at = datetime.datetime.now()
         req.save()
+        Project.update(updated_at=req.updated_at).where(Project.id == req.project_id).execute()
     logger.info("submission: request=%s user=%s file=%s", req.id, user.username, orig_filename)
-    redirect(f'/client/requests/{req.id}?msg=submitted')
+    redirect(f'/client/projects/{req.project_id}?msg=submitted')
 
 
 @client_app.get('/submissions/<id:int>/download')

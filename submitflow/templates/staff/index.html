@@ -1,145 +1,160 @@
-{% extends "base.html" %}
-
+{% extends "layout_staff.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}ダッシュボード{% endblock %}
 {% block content %}
-<h2>ダッシュボード</h2>
-
-<div class="row mt-4 mb-4">
-    <div class="col-md-3">
-        <a href="/staff/reminders?filter=overdue" class="text-decoration-none">
-            <div class="card bg-danger text-white">
-                <div class="card-body text-center">
-                    <h5 class="card-title">期限超過</h5>
-                    <p class="h2">{{ stats.overdue }}</p>
-                </div>
-            </div>
-        </a>
+<div class="page-header">
+    <div>
+        <h1>ダッシュボード</h1>
+        <p class="subtitle">{{ today.strftime('%Y年%m月%d日') }} — {{ user.display_name }} さん、おつかれさまです。</p>
     </div>
-    <div class="col-md-3">
-        <a href="/staff/reminders?filter=soon" class="text-decoration-none">
-            <div class="card bg-warning text-dark">
-                <div class="card-body text-center">
-                    <h5 class="card-title">期限間近</h5>
-                    <p class="h2">{{ stats.soon }}</p>
-                </div>
-            </div>
-        </a>
-    </div>
-    <div class="col-md-3">
-        <a href="/staff/reminders?filter=needs_revision" class="text-decoration-none">
-            <div class="card bg-warning text-dark border-primary">
-                <div class="card-body text-center">
-                    <h5 class="card-title">要再提出</h5>
-                    <p class="h2">{{ stats.needs_revision }}</p>
-                </div>
-            </div>
-        </a>
-    </div>
-    <div class="col-md-3">
-        <a href="/staff/reminders?filter=pending" class="text-decoration-none">
-            <div class="card bg-light text-dark">
-                <div class="card-body text-center">
-                    <h5 class="card-title">未提出</h5>
-                    <p class="h2">{{ stats.pending }}</p>
-                </div>
-            </div>
-        </a>
+    <div class="page-actions">
+        <a href="/staff/projects#new" class="btn btn-primary" data-dialog-open="newProjectDialog">{{ ui.icon('plus') }}新しい案件</a>
     </div>
 </div>
 
-<div class="row mt-4">
-    <div class="col-md-12 mb-4">
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span>提出リクエスト状況</span>
-                <div>
-                    <a href="/staff" class="btn btn-sm {% if not filter_type %}btn-primary{% else %}btn-outline-primary{% endif %}">すべて</a>
-                    <a href="/staff?filter=overdue" class="btn btn-sm {% if filter_type == 'overdue' %}btn-danger{% else %}btn-outline-danger{% endif %}">期限超過</a>
-                    <a href="/staff?filter=needs_revision" class="btn btn-sm {% if filter_type == 'needs_revision' %}btn-warning{% else %}btn-outline-warning{% endif %}">要再提出</a>
-                </div>
+<div class="stats">
+    <a href="#awaiting" class="stat stat-primary {{ 'stat-zero' if not stats.awaiting }}">
+        <span class="stat-label">{{ ui.icon('inbox', 'icon-sm') }}確認待ち</span>
+        <span class="stat-value">{{ stats.awaiting }}</span>
+        <span class="stat-hint">提出されて未確認のもの</span>
+    </a>
+    <a href="/staff/reminders?filter=overdue" class="stat stat-danger {{ 'stat-zero' if not stats.overdue }}">
+        <span class="stat-label">{{ ui.icon('alert-circle', 'icon-sm') }}期限超過</span>
+        <span class="stat-value">{{ stats.overdue }}</span>
+        <span class="stat-hint">確認済み以外で期限切れ</span>
+    </a>
+    <a href="/staff/reminders?filter=soon" class="stat stat-warning {{ 'stat-zero' if not stats.soon }}">
+        <span class="stat-label">{{ ui.icon('clock', 'icon-sm') }}期限間近</span>
+        <span class="stat-value">{{ stats.soon }}</span>
+        <span class="stat-hint">{{ remind_soon_days }}日以内に期限</span>
+    </a>
+    <a href="/staff/reminders?filter=needs_revision" class="stat stat-warning {{ 'stat-zero' if not stats.needs_revision }}">
+        <span class="stat-label">{{ ui.icon('rotate-ccw', 'icon-sm') }}{{ ui_labels.status_needs_revision }}</span>
+        <span class="stat-value">{{ stats.needs_revision }}</span>
+        <span class="stat-hint">差し戻し中</span>
+    </a>
+    <a href="/staff/reminders?filter=pending" class="stat stat-neutral {{ 'stat-zero' if not stats.pending }}">
+        <span class="stat-label">{{ ui.icon('circle', 'icon-sm') }}{{ ui_labels.status_pending }}</span>
+        <span class="stat-value">{{ stats.pending }}</span>
+        <span class="stat-hint">クライアントの対応待ち</span>
+    </a>
+</div>
+
+<div class="split">
+    <div class="stack">
+        <section class="card" id="awaiting">
+            <div class="card-header">
+                <h2>{{ ui.icon('inbox') }}確認待ちの提出物</h2>
+                <span class="muted small">古い順</span>
             </div>
-            <div class="card-body p-0">
-                <table class="table table-hover mb-0">
-                    <thead>
-                        <tr>
-                            <th>案件</th>
-                            <th>依頼内容</th>
-                            <th>期限</th>
-                            <th>ステータス</th>
-                            <th>操作</th>
-                        </tr>
-                    </thead>
+            {% if awaiting %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th>依頼</th><th>案件 / クライアント</th><th>提出日時</th><th class="actions">操作</th></tr></thead>
                     <tbody>
-                        {% for req in material_requests %}
-                        <tr>
-                            <td>{{ req.project.name }}</td>
-                            <td>{{ req.title }}</td>
-                            <td>
-                                {% if req.due_date %}
-                                    {{ req.due_date }}
-                                    {% set due_status = get_due_status(req.due_date, req.status) %}
-                                    {% if due_status == 'overdue' %}
-                                        <span class="badge bg-danger">期限超過</span>
-                                    {% elif due_status == 'near' %}
-                                        <span class="badge bg-warning text-dark">期限間近</span>
-                                    {% endif %}
-                                {% else %}
-                                    -
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if req.status == 'pending' %}<span class="badge bg-secondary">{{ ui_labels.status_pending }}</span>
-                                {% elif req.status == 'submitted' %}<span class="badge bg-info">{{ ui_labels.status_submitted }}</span>
-                                {% elif req.status == 'checked' %}<span class="badge bg-success">{{ ui_labels.status_checked }}</span>
-                                {% elif req.status == 'needs_revision' %}<span class="badge bg-warning text-dark">{{ ui_labels.status_needs_revision }}</span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <a href="/staff/requests/{{ req.id }}" class="btn btn-sm btn-outline-primary">詳細</a>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                        {% if not material_requests.count() %}
-                        <tr><td colspan="5" class="text-center py-3">該当するリクエストはありません</td></tr>
-                        {% endif %}
+                    {% for req in awaiting %}
+                    <tr>
+                        <td class="title-cell"><a href="/staff/requests/{{ req.id }}">{{ req.title }}</a><div class="sub">{{ ui.kind(req.kind) }}</div></td>
+                        <td><a href="/staff/projects/{{ req.project.id }}">{{ req.project.name }}</a><div class="sub">{{ req.project.org.name }}</div></td>
+                        <td class="nowrap small">{{ ui.datetime(req.updated_at) }}</td>
+                        <td class="actions">
+                            <a href="/staff/requests/{{ req.id }}" class="btn btn-sm btn-primary">確認する</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
                     </tbody>
                 </table>
             </div>
-        </div>
+            {% else %}
+            {{ ui.empty('check-circle', '確認待ちの提出物はありません', '新しい提出があるとここに表示されます。') }}
+            {% endif %}
+        </section>
+
+        <section class="card">
+            <div class="card-header">
+                <h2>{{ ui.icon('clock') }}期限が迫っている・過ぎている依頼</h2>
+                <a href="/staff/reminders" class="small">催促画面へ</a>
+            </div>
+            {% if attention %}
+            <ul class="list">
+                {% for req in attention %}
+                <li>
+                    <a class="list-item" href="/staff/requests/{{ req.id }}">
+                        <span class="grow">
+                            <span class="title">{{ req.title }}</span>
+                            <span class="meta"> — {{ req.project.name }}（{{ req.project.org.name }}）</span>
+                        </span>
+                        {{ ui.status_badge(req.status, staff=True) }}
+                        {{ ui.due(req.due_date, req.status) }}
+                        <span class="chev">{{ ui.icon('chevron-right', 'icon-sm') }}</span>
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            {{ ui.empty('calendar', '期限が迫っている依頼はありません') }}
+            {% endif %}
+        </section>
     </div>
 
-    <div class="col-md-12">
-        <div class="card">
-            <div class="card-header">最近の提出物</div>
-            <div class="card-body p-0">
-                <table class="table table-hover mb-0">
-                    <thead>
-                        <tr>
-                            <th>提出日時</th>
-                            <th>案件</th>
-                            <th>依頼内容</th>
-                            <th>提出者</th>
-                            <th>操作</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for sub in recent_submissions %}
-                        <tr>
-                            <td>{{ sub.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-                            <td>{{ sub.request.project.name }}</td>
-                            <td>{{ sub.request.title }}</td>
-                            <td>{{ sub.submitted_by_name }}</td>
-                            <td>
-                                <a href="/staff/requests/{{ sub.request.id }}" class="btn btn-sm btn-outline-primary">詳細</a>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                        {% if not recent_submissions.count() %}
-                        <tr><td colspan="5" class="text-center">データがありません</td></tr>
-                        {% endif %}
-                    </tbody>
-                </table>
+    <div class="stack">
+        <section class="card">
+            <div class="card-header">
+                <h2>{{ ui.icon('folder') }}進行中の案件</h2>
+                <a href="/staff/projects" class="small">すべて見る</a>
             </div>
-        </div>
+            {% if active_projects %}
+            <ul class="list">
+                {% for p in active_projects %}
+                {% set s = summaries[p.id] %}
+                <li>
+                    <a class="list-item" href="/staff/projects/{{ p.id }}">
+                        <span class="grow">
+                            <span class="row-between">
+                                <span class="title truncate">{{ p.name }}</span>
+                                {% if s.submitted %}<span class="badge badge-submitted">確認待ち {{ s.submitted }}</span>{% endif %}
+                            </span>
+                            <span class="meta">{{ p.org.name }}</span>
+                            {% if s.total %}
+                            <progress class="bar mt-1" value="{{ s.checked }}" max="{{ s.total }}">{{ s.progress }}%</progress>
+                            <span class="progress-meta"><span>{{ s.checked }}/{{ s.total }} 件確認済み</span>{% if s.overdue %}<span class="text-danger">期限超過 {{ s.overdue }}</span>{% endif %}</span>
+                            {% else %}
+                            <span class="meta">提出依頼が登録されていません</span>
+                            {% endif %}
+                        </span>
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            {% call ui.empty('folder', '進行中の案件はありません') %}
+                <a href="/staff/projects" class="btn btn-sm">案件一覧へ</a>
+            {% endcall %}
+            {% endif %}
+        </section>
+
+        <section class="card">
+            <div class="card-header"><h2>{{ ui.icon('upload') }}最近の提出</h2></div>
+            {% if recent_submissions %}
+            <ul class="list">
+                {% for sub in recent_submissions %}
+                <li>
+                    <a class="list-item" href="/staff/requests/{{ sub.request.id }}">
+                        {{ ui.avatar(sub.submitted_by_name) }}
+                        <span class="grow">
+                            <span class="title truncate">{{ sub.request.title }}</span>
+                            <span class="meta">{{ sub.submitted_by_name }} ・ {{ sub.request.project.name }}<br>{{ ui.datetime(sub.created_at) }}</span>
+                        </span>
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            {{ ui.empty('inbox', '提出はありません') }}
+            {% endif %}
+        </section>
     </div>
 </div>
+
+{% include "staff/_new_project_dialog.html" %}
 {% endblock %}

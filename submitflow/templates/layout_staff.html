@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block body %}
+<div class="app">
+    <aside class="sidebar" aria-label="メインメニュー">
+        {{ ui.brand('/staff/') }}
+        <nav class="nav">
+            <a href="/staff/" class="{{ 'active' if active_page == 'staff_index' }}">{{ ui.icon('grid') }}ダッシュボード
+                {% if nav_counts and nav_counts.awaiting %}<span class="count" title="確認待ち">{{ nav_counts.awaiting }}</span>{% endif %}</a>
+            <a href="/staff/projects" class="{{ 'active' if active_page == 'staff_projects' }}">{{ ui.icon('folder') }}案件</a>
+            <a href="/staff/reminders" class="{{ 'active' if active_page == 'staff_reminders' }}">{{ ui.icon('bell') }}催促
+                {% if nav_counts and nav_counts.overdue %}<span class="count" title="期限超過">{{ nav_counts.overdue }}</span>{% endif %}</a>
+            <a href="/staff/clients" class="{{ 'active' if active_page == 'staff_clients' }}">{{ ui.icon('briefcase') }}クライアント</a>
+            {% if user.role == 'staff_admin' %}
+            <div class="nav-label">管理</div>
+            <a href="/staff/users" class="{{ 'active' if active_page == 'staff_users' }}">{{ ui.icon('users') }}スタッフ</a>
+            <a href="/staff/settings" class="{{ 'active' if active_page == 'staff_settings' }}">{{ ui.icon('sliders') }}表示設定</a>
+            {% endif %}
+        </nav>
+        <div class="sidebar-footer">
+            <a href="/staff/account" class="user-chip">
+                {{ ui.avatar(user.display_name) }}
+                <span class="grow">
+                    <span class="name truncate">{{ user.display_name }}</span><br>
+                    <span class="role">{{ '管理者' if user.role == 'staff_admin' else '担当者' }}</span>
+                </span>
+            </a>
+            <form action="/staff/logout" method="post" class="nav mt-1">
+                {{ ui.csrf() }}
+                <button type="submit" class="nav-link">{{ ui.icon('log-out') }}ログアウト</button>
+            </form>
+        </div>
+    </aside>
+    <div class="nav-backdrop" data-nav-toggle></div>
+    <div class="main">
+        <div class="topbar">
+            <button type="button" class="btn btn-ghost btn-icon" data-nav-toggle aria-label="メニューを開く">{{ ui.icon('menu') }}</button>
+            {{ ui.brand('/staff/') }}
+        </div>
+        <main class="content {% block content_class %}{% endblock %}">
+            {% include "_flash.html" %}
+            {% block content %}{% endblock %}
+        </main>
+        <footer class="footer">SubmitFlow v{{ version }}</footer>
+    </div>
+</div>
+{% endblock %}

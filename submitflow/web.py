@@ -79,16 +79,23 @@ def is_safe_url(url):
     return parsed.scheme in ('http', 'https') and bool(parsed.netloc)
 
 
-def redirect_back(default, prefix):
+def _with_msg(path, query, msg):
+    params = [(k, v) for k, v in urllib.parse.parse_qsl(query or '') if k != 'msg']
+    if msg:
+        params.append(('msg', msg))
+    return path + (('?' + urllib.parse.urlencode(params)) if params else '')
+
+
+def redirect_back(default, prefix, msg=None):
     """Referer が同一サイトの prefix 配下であればそこへ戻る（オープンリダイレクト対策）。"""
     referer = request.headers.get('Referer', '')
     if referer:
         parsed = urllib.parse.urlparse(referer)
         same_host = not parsed.netloc or parsed.netloc == request.urlparts.netloc
         if same_host and parsed.path.startswith(prefix) and not parsed.path.startswith('//'):
-            target = parsed.path + (('?' + parsed.query) if parsed.query else '')
-            redirect(target)
-    redirect(default)
+            redirect(_with_msg(parsed.path, parsed.query, msg))
+    path, _, query = default.partition('?')
+    redirect(_with_msg(path, query, msg))
 
 
 def sanitize_filename(name):
@@ -147,6 +154,66 @@ def due_status(due_date, status):
     return None
 
 
+def summarize(requests):
+    """提出依頼の一覧から、ステータス別件数・期限超過件数・進捗率を集計する。"""
+    s = {'total': 0, 'pending': 0, 'submitted': 0, 'needs_revision': 0, 'checked': 0,
+         'overdue': 0, 'soon': 0}
+    for r in requests:
+        s['total'] += 1
+        if r.status in s:
+            s[r.status] += 1
+        ds = due_status(r.due_date, r.status)
+        if ds == 'overdue':
+            s['overdue'] += 1
+        elif ds == 'near':
+            s['soon'] += 1
+    s['progress'] = int(round(100 * s['checked'] / s['total'])) if s['total'] else 0
+    # クライアントが対応すべき件数（未提出・要修正）
+    s['todo'] = s['pending'] + s['needs_revision']
+    return s
+
+
+def project_summaries(project_ids=None):
+    """案件ID → summarize() の結果。project_ids が None なら全案件。"""
+    query = MaterialRequest.select(MaterialRequest.project, MaterialRequest.status, MaterialRequest.due_date)
+    if project_ids is not None:
+        if not project_ids:
+            return {}
+        query = query.where(MaterialRequest.project.in_(list(project_ids)))
+    grouped = {}
+    for r in query:
+        grouped.setdefault(r.project_id, []).append(r)
+    empty = summarize([])
+    result = {pid: summarize(reqs) for pid, reqs in grouped.items()}
+    if project_ids is not None:
+        for pid in project_ids:
+            result.setdefault(pid, dict(empty))
+    return _DefaultSummary(result, empty)
+
+
+class _DefaultSummary(dict):
+    """存在しない案件IDには空の集計を返す dict。"""
+
+    def __init__(self, data, default):
+        super().__init__(data)
+        self._default = default
+
+    def __missing__(self, key):
+        return dict(self._default)
+
+
+def latest_submissions(request_ids):
+    """提出依頼ID → 最新の Submission。"""
+    if not request_ids:
+        return {}
+    latest = {}
+    for sub in (Submission.select()
+                .where(Submission.request.in_(list(request_ids)))
+                .order_by(Submission.created_at.asc(), Submission.id.asc())):
+        latest[sub.request_id] = sub
+    return latest
+
+
 def base_context(**kwargs):
     from submitflow.auth import get_csrf_token
     ctx = {
@@ -158,6 +225,7 @@ def base_context(**kwargs):
         'ui_labels': load_ui_labels(),
         'demo_mode': settings.DEMO_MODE,
         'version': __version__,
+        'base_url': public_base_url(),
         'max_upload_mb': settings.MAX_UPLOAD_BYTES // 1024 // 1024,
         'RevisionComment': RevisionComment,
         'ReminderLog': ReminderLog,
@@ -175,9 +243,15 @@ def base_context(**kwargs):
 
 FLASH_MESSAGES = {
     'saved': '保存しました。',
+    'created': '作成しました。',
     'deleted': '削除しました。',
     'password_changed': 'パスワードを変更しました。',
-    'submitted': '提出しました。ありがとうございました。',
+    'submitted': '提出が完了しました。ありがとうございました。担当者が内容を確認します。',
+    'checked': '確認済みにしました。',
+    'revision': '差し戻しました。クライアントの画面に修正依頼が表示されます。',
+    'status': 'ステータスを変更しました。',
+    'reminded': '催促済みとして記録しました。',
+    'user_created': 'ユーザーを作成しました。ログイン情報を安全な方法でお伝えください。',
 }
 
 

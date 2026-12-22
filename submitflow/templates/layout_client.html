@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block body %}
+<header class="header">
+    <div class="header-inner">
+        {{ ui.brand('/client/') }}
+        <span class="org-name truncate">{{ user.org.name }}</span>
+        <nav class="header-nav" aria-label="メニュー">
+            <a href="/client/">{{ ui.icon('folder') }}<span class="label">案件一覧</span></a>
+            <a href="/client/account" title="アカウント設定">{{ ui.icon('user') }}<span class="label">{{ user.display_name }}</span></a>
+            <form action="/client/logout" method="post" class="inline">
+                {{ ui.csrf() }}
+                <button type="submit" title="ログアウト">{{ ui.icon('log-out') }}<span class="label">ログアウト</span></button>
+            </form>
+        </nav>
+    </div>
+</header>
+<main class="client-content">
+    {% include "_flash.html" %}
+    {% block content %}{% endblock %}
+</main>
+<footer class="footer">SubmitFlow v{{ version }}</footer>
+{% endblock %}

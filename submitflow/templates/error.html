@@ -1,16 +1,25 @@
 {% extends "base.html" %}
-
-{% block content %}
-<div class="container py-5">
-    <div class="row justify-content-center">
-        <div class="col-md-6 text-center">
-            <h1 class="display-1 text-muted mb-4">{{ status }}</h1>
-            <h2 class="mb-4">Error occurred</h2>
-            <div class="alert alert-danger shadow-sm">
-                {{ message }}
+{% import "_macros.html" as ui with context %}
+{% block title %}エラー {{ status }}{% endblock %}
+{% block body %}
+<div class="auth">
+    <div class="auth-card">
+        <div class="auth-brand">{{ ui.brand('/') }}</div>
+        <div class="card">
+            <div class="card-body text-center">
+                {{ ui.icon('search' if status == 404 else 'alert-triangle', 'icon-xl') }}
+                <h1 class="mt-1">
+                    {%- if status == 404 %}ページが見つかりません
+                    {%- elif status == 403 %}この操作はできません
+                    {%- elif status == 400 %}入力内容を確認してください
+                    {%- elif status == 405 %}許可されていない操作です
+                    {%- else %}エラーが発生しました{% endif -%}
+                </h1>
+                <p class="muted mt-1">{{ message }}</p>
+                <p class="xsmall muted">エラーコード: {{ status }}</p>
+                <a href="/" class="btn btn-primary btn-block mt-1">{{ ui.icon('chevron-left', 'icon-sm') }}トップページへ</a>
+                <p class="hint mt-2 mb-0">入力内容を修正する場合は、ブラウザの「戻る」で前の画面に戻ってください。</p>
             </div>
-            <hr class="my-5">
-            <a href="/" class="btn btn-outline-secondary">トップページへ戻る</a>
         </div>
     </div>
 </div>

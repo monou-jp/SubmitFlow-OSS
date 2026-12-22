@@ -1,143 +1,136 @@
-{% extends "base.html" %}
-
-{% block title %}{{ req.title }} - SubmitFlow{% endblock %}
-
+{% extends "layout_client.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ req.title }}{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb">
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="/client/">案件一覧</a></li>
-    <li class="breadcrumb-item"><a href="/client/projects/{{ req.project.id }}">{{ req.project.name }}</a></li>
-    <li class="breadcrumb-item active">{{ req.title }}</li>
-  </ol>
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="/client/">案件一覧</a><span class="sep">/</span>
+    <a href="/client/projects/{{ req.project.id }}">{{ req.project.name }}</a><span class="sep">/</span>
+    <span>{{ req.title }}</span>
 </nav>
-
-<div class="row justify-content-center">
-    <div class="col-lg-8">
-        <div class="card shadow-sm mb-4">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h4 class="mb-0">{{ req.title }}</h4>
-                <div>
-                    {% if req.is_required %}<span class="badge bg-danger">{{ ui_labels.required_label }}</span>
-                    {% else %}<span class="badge bg-secondary">{{ ui_labels.optional_label }}</span>{% endif %}
-                    {% if req.status == 'pending' %}<span class="badge bg-warning text-dark">{{ ui_labels.status_pending }}</span>
-                    {% elif req.status == 'submitted' %}<span class="badge bg-info text-dark">{{ ui_labels.status_submitted }}</span>
-                    {% elif req.status == 'checked' %}<span class="badge bg-success">{{ ui_labels.status_checked }}</span>
-                    {% elif req.status == 'needs_revision' %}<span class="badge bg-danger">{{ ui_labels.status_needs_revision }}</span>
-                    {% endif %}
-                </div>
-            </div>
-            <div class="card-body">
-                {% if req.status == 'needs_revision' %}
-                <div class="alert alert-danger mb-4 border-danger shadow-sm">
-                    <h5 class="alert-heading fw-bold">要再提出（修正のお願い）</h5>
-                    <p class="mb-2">この提出物は制作担当者により差し戻されました。以下のコメントを確認し、必要な修正を行った上で再度提出をお願いします。</p>
-                    <div class="bg-white p-3 rounded border border-danger-subtle">
-                        {% for comm in req.revision_comments.order_by(RevisionComment.created_at.desc()) %}
-                            <div class="mb-3 {% if not loop.last %}border-bottom pb-2{% endif %}">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <span class="badge bg-danger">修正指示</span>
-                                    <small class="text-muted">{{ comm.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
-                                </div>
-                                <div class="text-dark fw-bold pre-wrap">{{ comm.comment_text }}</div>
-                                <div class="text-muted small mt-1">担当: {{ comm.created_by }}</div>
-                            </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-
-                <div class="mb-4">
-                    <h6>お願いする内容:</h6>
-                    <div class="p-3 bg-light rounded mb-3 pre-wrap">{{ req.description }}</div>
-
-                    {% if req.due_date %}
-                    <div class="mb-2">
-                        <strong>提出期限:</strong> {{ req.due_date }}
-                        {% set due_status = get_due_status(req.due_date, req.status) %}
-                        {% if due_status == 'overdue' %}<span class="badge bg-danger">期限超過</span>
-                        {% elif due_status == 'near' %}<span class="badge bg-warning text-dark">期限間近</span>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    {% if req.desired_format or req.reference_url %}
-                    <div class="small border p-2 rounded">
-                        {% if req.desired_format %}
-                        <div class="mb-1"><strong>推奨形式:</strong> {{ req.desired_format }}</div>
-                        {% endif %}
-                        {% if req.reference_url %}
-                        <div><strong>参考URL:</strong>
-                            {% if req.reference_url.startswith('http://') or req.reference_url.startswith('https://') %}
-                            <a href="{{ req.reference_url }}" target="_blank" rel="noopener noreferrer">{{ req.reference_url }}</a>
-                            {% else %}{{ req.reference_url }}{% endif %}
-                        </div>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                </div>
-
-                {% if req.status == 'checked' %}
-                    <div class="d-grid">
-                        <button type="button" class="btn btn-success btn-lg" disabled>確認済みです</button>
-                    </div>
-                {% else %}
-                <form action="/client/requests/{{ req.id }}/submit" method="post" enctype="multipart/form-data">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-
-                    {% if req.kind == 'text' %}
-                    <div class="mb-3">
-                        <label class="form-label" for="text_body">内容（テキスト）</label>
-                        <textarea name="text_body" id="text_body" class="form-control" rows="10" required placeholder="こちらに内容を入力してください"></textarea>
-                    </div>
-                    {% else %}
-                    <div class="mb-3">
-                        <label class="form-label" for="file">ファイルを選択</label>
-                        <input type="file" name="file" id="file" class="form-control" required accept="{{ allowed_extensions | join(',') }}">
-                        <div class="form-text">
-                            最大{{ max_upload_mb }}MBまで。複数ファイルはZIPにまとめてください。<br>
-                            対応形式: {{ allowed_extensions | join(' ') }}
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="text_body">補足メッセージ（任意）</label>
-                        <textarea name="text_body" id="text_body" class="form-control" rows="3" placeholder="制作担当者への伝達事項があれば入力してください"></textarea>
-                    </div>
-                    {% endif %}
-
-                    <div class="d-grid mt-4">
-                        <button type="submit" class="btn btn-primary btn-lg">
-                            {% if req.status == 'needs_revision' %}修正して再提出する{% elif req.status == 'submitted' %}再提出する{% else %}提出する{% endif %}
-                        </button>
-                    </div>
-                </form>
-                {% endif %}
-            </div>
+<div class="page-header">
+    <div>
+        <h1>{{ req.title }}</h1>
+        <div class="row mt-1">
+            {{ ui.status_badge(req.status) }}
+            {{ ui.required_badge(req.is_required) }}
+            {{ ui.kind(req.kind) }}
+            {% if req.due_date %}<span class="small">提出期限: {{ ui.due(req.due_date, req.status) }}</span>{% endif %}
         </div>
-
-        {% set subs = req.submissions.order_by(Submission.created_at.desc()) %}
-        {% if subs.count() %}
-        <div class="card shadow-sm">
-            <div class="card-header bg-light">これまでの提出履歴</div>
-            <div class="list-group list-group-flush">
-                {% for sub in subs %}
-                <div class="list-group-item">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="small fw-bold">提出日時: {{ sub.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
-                        <span class="small text-muted">提出者: {{ sub.submitted_by_name }}</span>
-                    </div>
-                    {% if sub.orig_filename %}
-                    <div class="small">
-                        <a href="/client/submissions/{{ sub.id }}/download">{{ sub.orig_filename }}</a>
-                        <span class="text-muted">({{ ((sub.file_size or 0) / 1024) | round(1) }} KB)</span>
-                    </div>
-                    {% endif %}
-                    {% if sub.text_body %}
-                    <div class="small text-muted pre-wrap mt-1">{{ sub.text_body | truncate(300) }}</div>
-                    {% endif %}
-                </div>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
     </div>
+</div>
+
+<div class="stack">
+    {# 修正のお願い（最新のコメントを目立たせる） #}
+    {% if req.status == 'needs_revision' %}
+    {% set comments = req.revision_comments.order_by(RevisionComment.created_at.desc()) | list %}
+    <div class="callout callout-warning">
+        <div class="callout-title">{{ ui.icon('alert-triangle') }}修正のお願い</div>
+        {% if comments %}
+        <div class="pre-wrap">{{ comments[0].comment_text }}</div>
+        <div class="xsmall muted mt-1">{{ comments[0].created_by }} ・ {{ ui.datetime(comments[0].created_at) }}</div>
+        {% endif %}
+        <p class="small mb-0 mt-1">内容をご確認のうえ、修正したものを下のフォームから再提出してください。</p>
+    </div>
+    {% endif %}
+
+    <section class="card">
+        <div class="card-header"><h2>{{ ui.icon('info') }}お願いする内容</h2></div>
+        <div class="card-body">
+            <div class="pre-wrap">{{ req.description }}</div>
+            {% if req.desired_format or req.reference_url %}
+            <dl class="dl mt-2 small">
+                {% if req.desired_format %}<dt>推奨形式</dt><dd>{{ req.desired_format }}</dd>{% endif %}
+                {% if req.reference_url %}
+                <dt>参考URL</dt>
+                <dd>{% if req.reference_url.startswith('http://') or req.reference_url.startswith('https://') %}
+                    <a href="{{ req.reference_url }}" target="_blank" rel="noopener noreferrer">{{ req.reference_url }} {{ ui.icon('external-link', 'icon-sm') }}</a>
+                    {% else %}{{ req.reference_url }}{% endif %}</dd>
+                {% endif %}
+            </dl>
+            {% endif %}
+        </div>
+    </section>
+
+    {# 提出フォーム #}
+    {% if req.status == 'checked' %}
+    <div class="callout callout-success">
+        <div class="callout-title">{{ ui.icon('check-circle') }}確認が完了しました</div>
+        <span class="small">ご提出ありがとうございました。この{{ ui_labels.material_label }}の対応は完了しています。差し替えが必要な場合は制作担当者にご連絡ください。</span>
+    </div>
+    {% else %}
+    <section class="card" id="submit">
+        <div class="card-header">
+            <h2>{{ ui.icon('upload') }}{% if req.status == 'needs_revision' %}修正したものを提出{% elif req.status == 'submitted' %}差し替える（再提出）{% else %}提出する{% endif %}</h2>
+        </div>
+        <form action="/client/requests/{{ req.id }}/submit" method="post" enctype="multipart/form-data">
+            {{ ui.csrf() }}
+            <div class="card-body">
+                {% if req.status == 'submitted' %}
+                <div class="alert alert-info">{{ ui.icon('info') }}<div class="alert-body">提出済みです。内容を差し替える場合のみ、もう一度提出してください（最新の提出が使われます）。</div></div>
+                {% endif %}
+
+                {% if req.kind == 'text' %}
+                <div class="field">
+                    <label for="text_body" class="req">内容</label>
+                    <textarea name="text_body" id="text_body" class="textarea" rows="12" required maxlength="50000"
+                              placeholder="こちらに入力してください"></textarea>
+                    <span class="hint">入力した文章がそのまま担当者に届きます。</span>
+                </div>
+                {% else %}
+                <div class="field">
+                    <span class="label req" id="file-label">ファイル</span>
+                    <div class="dropzone" data-max-bytes="{{ max_upload_bytes }}" data-accept="{{ allowed_extensions | join(',') }}">
+                        <input type="file" name="file" id="file" required accept="{{ allowed_extensions | join(',') }}" aria-labelledby="file-label">
+                        <div class="dz-idle">
+                            {{ ui.icon('upload-cloud', 'icon-xl') }}
+                            <div class="dz-title">ここにファイルをドラッグ＆ドロップ</div>
+                            <div class="dz-hint">またはクリックしてファイルを選択</div>
+                        </div>
+                        <div class="dz-selected" hidden></div>
+                        <div class="dz-error" hidden></div>
+                    </div>
+                    <span class="hint">
+                        1 ファイル {{ max_upload_mb }}MB まで。複数のファイルは ZIP にまとめてください。<br>
+                        対応形式: {{ allowed_extensions | join(' ') }}
+                    </span>
+                </div>
+                <div class="field">
+                    <label for="text_body">担当者へのメッセージ（任意）</label>
+                    <textarea name="text_body" id="text_body" class="textarea" rows="3" maxlength="50000"
+                              placeholder="補足事項があればご記入ください"></textarea>
+                </div>
+                {% endif %}
+            </div>
+            <div class="card-footer form-actions">
+                <a href="/client/projects/{{ req.project.id }}" class="btn btn-ghost">一覧に戻る</a>
+                <button type="submit" class="btn btn-primary btn-lg" data-loading="送信中…">{{ ui.icon('send', 'icon-sm') }}
+                    {% if req.status == 'needs_revision' %}再提出する{% elif req.status == 'submitted' %}差し替える{% else %}提出する{% endif %}
+                </button>
+            </div>
+        </form>
+    </section>
+    {% endif %}
+
+    {% if submissions %}
+    <section class="card">
+        <div class="card-header"><h2>{{ ui.icon('clock') }}提出履歴</h2><span class="muted small">{{ submissions | length }} 件</span></div>
+        <ul class="list">
+            {% for sub in submissions %}
+            <li class="list-item">
+                <span class="grow">
+                    <span class="row-between">
+                        <span class="small strong">{{ ui.datetime(sub.created_at) }}{% if loop.first %}<span class="latest-tag">最新</span>{% endif %}</span>
+                        <span class="xsmall muted">{{ sub.submitted_by_name }}</span>
+                    </span>
+                    {% if sub.orig_filename %}
+                    <span class="small"><a href="/client/submissions/{{ sub.id }}/download">{{ ui.icon('file', 'icon-sm') }} {{ sub.orig_filename }}</a> <span class="muted">（{{ ui.filesize(sub.file_size) }}）</span></span><br>
+                    {% endif %}
+                    {% if sub.text_body %}<span class="small muted pre-wrap">{{ sub.text_body | truncate(300) }}</span>{% endif %}
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
 </div>
 {% endblock %}

@@ -1,80 +1,87 @@
-{% extends "base.html" %}
+{% extends "layout_client.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ project.name }}{% endblock %}
+
+{% macro task(req) %}
+{% set sub = latest.get(req.id) %}
+<a href="/client/requests/{{ req.id }}" class="task">
+    <span class="task-status s-{{ req.status }}">
+        {%- if req.status == 'checked' %}{{ ui.icon('check') }}
+        {%- elif req.status == 'submitted' %}{{ ui.icon('clock') }}
+        {%- elif req.status == 'needs_revision' %}{{ ui.icon('rotate-ccw') }}
+        {%- else %}{{ ui.icon('upload') }}{% endif -%}
+    </span>
+    <span class="grow">
+        <span class="task-title">{{ req.title }}</span>
+        <span class="row mt-0">{{ ui.kind(req.kind) }} {{ ui.required_badge(req.is_required) }}</span>
+        {% if req.status == 'needs_revision' %}
+        <span class="task-desc text-warning">修正のお願いがあります。内容をご確認ください。</span>
+        {% elif sub %}
+        <span class="task-desc">{{ ui.datetime(sub.created_at) }} に提出済み</span>
+        {% else %}
+        <span class="task-desc">{{ req.description | truncate(60) }}</span>
+        {% endif %}
+    </span>
+    <span class="task-side">
+        {{ ui.status_badge(req.status) }}
+        {% if req.status in ('pending', 'needs_revision') and req.due_date %}<span class="xsmall muted">提出期限</span>{{ ui.due(req.due_date, req.status) }}{% endif %}
+    </span>
+</a>
+{% endmacro %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="/client/">案件一覧</a></li>
-    <li class="breadcrumb-item active">{{ project.name }}</li>
-  </ol>
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="/client/">案件一覧</a><span class="sep">/</span><span>{{ project.name }}</span>
 </nav>
-
-<div class="mb-4">
-    <h2>{{ ui_labels.request_list_title }}</h2>
-    <p class="text-muted">制作に必要な{{ ui_labels.material_label }}のリストです。準備ができたものから順次ご提出をお願いします。</p>
-    {% if project.description %}<div class="p-3 bg-white border rounded pre-wrap small">{{ project.description }}</div>{% endif %}
+<div class="page-header">
+    <div>
+        <h1>{{ project.name }}</h1>
+        <p class="subtitle">{{ ui_labels.request_list_title }}</p>
+    </div>
 </div>
 
-<div class="card shadow-sm">
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th style="width: 40%">項目名</th>
-                        <th>期限</th>
-                        <th>重要度</th>
-                        <th>現在の状況</th>
-                        <th class="text-center">操作</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for req in requests %}
-                    <tr>
-                        <td>
-                            <div class="fw-bold">{{ req.title }}</div>
-                            <div class="small text-muted">{{ req.description | truncate(50) }}</div>
-                        </td>
-                        <td>
-                            {% if req.due_date %}
-                                {{ req.due_date }}
-                                {% set due_status = get_due_status(req.due_date, req.status) %}
-                                {% if due_status == 'overdue' %}
-                                    <div class="badge bg-danger">期限超過</div>
-                                {% elif due_status == 'near' %}
-                                    <div class="badge bg-warning text-dark">期限間近</div>
-                                {% endif %}
-                            {% else %}
-                                -
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if req.is_required %}
-                            <span class="badge bg-danger">{{ ui_labels.required_label }}</span>
-                            {% else %}
-                            <span class="badge bg-secondary">{{ ui_labels.optional_label }}</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if req.status == 'pending' %}<span class="text-warning">● {{ ui_labels.status_pending }}</span>
-                            {% elif req.status == 'submitted' %}<span class="text-info">● {{ ui_labels.status_submitted }}</span>
-                            {% elif req.status == 'checked' %}<span class="text-success">● {{ ui_labels.status_checked }}</span>
-                            {% elif req.status == 'needs_revision' %}
-                                <div class="alert alert-danger py-1 px-2 mb-0 d-inline-block small">
-                                    <i class="bi bi-exclamation-triangle"></i> {{ ui_labels.status_needs_revision }}
-                                </div>
-                            {% endif %}
-                        </td>
-                        <td class="text-center">
-                            <a href="/client/requests/{{ req.id }}" class="btn btn-outline-primary btn-sm">内容の確認・提出</a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                    {% if not project.requests %}
-                    <tr><td colspan="5" class="p-4 text-center">現在、お願いしているものはありません。</td></tr>
-                    {% endif %}
-                </tbody>
-            </table>
+{% if project.description %}
+<div class="callout callout-info mb-3 small pre-wrap">{{ project.description }}</div>
+{% endif %}
+
+{% if summary.total %}
+<div class="card mb-3">
+    <div class="card-body">
+        <progress class="bar bar-primary" value="{{ summary.total - summary.todo }}" max="{{ summary.total }}">{{ summary.total - summary.todo }}/{{ summary.total }}</progress>
+        <div class="progress-meta">
+            <span>{{ summary.total }} 件中 {{ summary.total - summary.todo }} 件提出済み</span>
+            <span>確認済み {{ summary.checked }} 件</span>
         </div>
     </div>
 </div>
+{% endif %}
+
+{% if todo %}
+<section class="mb-3">
+    <h2 class="section-title">ご対応をお願いしているもの（{{ todo | length }}件）</h2>
+    <div class="card">
+        {% for req in todo %}{{ task(req) }}{% endfor %}
+    </div>
+</section>
+{% elif summary.total %}
+<div class="callout callout-success mb-3">
+    <div class="callout-title">{{ ui.icon('check-circle') }}すべてご提出いただきました</div>
+    <span class="small">ご協力ありがとうございます。担当者が内容を確認します。修正をお願いする場合は、この画面でお知らせします。</span>
+</div>
+{% endif %}
+
+{% if done %}
+<section>
+    <h2 class="section-title">提出済み（{{ done | length }}件）</h2>
+    <div class="card">
+        {% for req in done %}{{ task(req) }}{% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if not summary.total %}
+<div class="card">
+    {{ ui.empty('inbox', '現在、お願いしているものはありません', '制作担当者から依頼があると、ここに表示されます。') }}
+</div>
+{% endif %}
 {% endblock %}

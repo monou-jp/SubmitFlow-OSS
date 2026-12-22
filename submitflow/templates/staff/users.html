@@ -1,128 +1,114 @@
-{% extends "base.html" %}
-
+{% extends "layout_staff.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}スタッフ{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2>スタッフユーザー管理</h2>
-    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newStaffModal">スタッフ追加</button>
+<div class="page-header">
+    <div>
+        <h1>スタッフ</h1>
+        <p class="subtitle">制作担当者のアカウントを管理します。管理者はすべての操作、担当者は通常の業務操作ができます。</p>
+    </div>
+    <div class="page-actions">
+        <button type="button" class="btn btn-primary" data-dialog-open="newStaffDialog">{{ ui.icon('user-plus') }}スタッフを追加</button>
+    </div>
 </div>
 
-<div class="table-responsive bg-white shadow-sm rounded">
-    <table class="table table-hover mb-0">
-        <thead class="table-light">
-            <tr>
-                <th>ユーザー名</th>
-                <th>表示名</th>
-                <th>ロール</th>
-                <th>状態</th>
-                <th>登録日</th>
-                <th>操作</th>
-            </tr>
-        </thead>
-        <tbody>
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>名前</th><th>権限</th><th>状態</th><th>登録日</th><th class="actions"><span class="sr-only">操作</span></th></tr></thead>
+            <tbody>
             {% for u in all_users %}
-            <tr {% if not u.is_active %}class="table-light text-muted"{% endif %}>
-                <td>{{ u.username }}</td>
-                <td>{{ u.display_name }}</td>
+            <tr class="{{ 'is-muted' if not u.is_active }}">
                 <td>
-                    {% if u.role == 'staff_admin' %}<span class="badge bg-dark">管理者</span>
-                    {% else %}<span class="badge bg-secondary">担当者</span>
-                    {% endif %}
+                    <div class="row row-nowrap">
+                        {{ ui.avatar(u.display_name) }}
+                        <span><span class="strong">{{ u.display_name }}</span>{% if u.id == user.id %} <span class="xsmall muted">（あなた）</span>{% endif %}<br><span class="sub">{{ u.username }}</span></span>
+                    </div>
                 </td>
-                <td>
-                    {% if u.is_active %}<span class="badge bg-success">有効</span>
-                    {% else %}<span class="badge bg-danger">無効</span>
-                    {% endif %}
-                </td>
-                <td>{{ u.created_at.strftime('%Y-%m-%d') }}</td>
-                <td>
-                    <div class="btn-group btn-group-sm">
-                        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#resetPassModal{{ u.id }}">パスワード再設定</button>
+                <td>{% if u.role == 'staff_admin' %}<span class="badge badge-admin no-dot">管理者</span>{% else %}<span class="badge badge-role no-dot">担当者</span>{% endif %}</td>
+                <td>{% if u.is_active %}<span class="badge badge-active">有効</span>{% else %}<span class="badge badge-inactive">無効</span>{% endif %}</td>
+                <td class="small muted nowrap">{{ u.created_at.strftime('%Y/%m/%d') }}</td>
+                <td class="actions">
+                    <div class="row row-nowrap">
+                        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-dialog-open="resetPass{{ u.id }}" title="パスワード再設定" aria-label="{{ u.display_name }} のパスワード再設定">{{ ui.icon('key', 'icon-sm') }}</button>
                         {% if u.id != user.id %}
-                        <form action="/staff/users/{{ u.id }}/role" method="post" onsubmit="return confirm('ロールを変更しますか？');">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <form action="/staff/users/{{ u.id }}/role" method="post" class="inline"
+                              data-confirm="{{ u.display_name }} さんを{{ '担当者' if u.role == 'staff_admin' else '管理者' }}に変更しますか？">
+                            {{ ui.csrf() }}
                             <input type="hidden" name="role" value="{{ 'staff_member' if u.role == 'staff_admin' else 'staff_admin' }}">
-                            <button type="submit" class="btn btn-outline-dark">{{ '担当者にする' if u.role == 'staff_admin' else '管理者にする' }}</button>
+                            <button type="submit" class="btn btn-sm btn-ghost">{{ '担当者にする' if u.role == 'staff_admin' else '管理者にする' }}</button>
                         </form>
-                        <form action="/staff/users/{{ u.id }}/toggle" method="post" onsubmit="return confirm('状態を変更しますか？');">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                            <button type="submit" class="btn {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
-                                {% if u.is_active %}無効化{% else %}有効化{% endif %}
-                            </button>
+                        <form action="/staff/users/{{ u.id }}/toggle" method="post" class="inline"
+                              data-confirm="{{ u.display_name }} さんを{{ '無効化（ログイン不可に）' if u.is_active else '有効化' }}しますか？">
+                            {{ ui.csrf() }}
+                            <button type="submit" class="btn btn-sm {{ 'btn-danger-outline' if u.is_active }}">{{ '無効化' if u.is_active else '有効化' }}</button>
                         </form>
                         {% endif %}
                     </div>
                 </td>
             </tr>
-
             {% endfor %}
-        </tbody>
-    </table>
+            </tbody>
+        </table>
+    </div>
 </div>
+
+<dialog class="modal" id="newStaffDialog" aria-labelledby="newStaffTitle">
+    <form action="/staff/users/new" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="newStaffTitle">スタッフを追加</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-grid">
+                <div class="field">
+                    <label for="ns-display" class="req">表示名</label>
+                    <input type="text" name="display_name" id="ns-display" class="input" required maxlength="100" placeholder="例: 山田 太郎">
+                </div>
+                <div class="field">
+                    <label for="ns-username" class="req">ユーザー名（ログインID）</label>
+                    <input type="text" name="username" id="ns-username" class="input" required maxlength="150" autocomplete="off">
+                </div>
+            </div>
+            <div class="field">
+                <label for="ns-password" class="req">初期パスワード</label>
+                <input type="text" name="password" id="ns-password" class="input" required minlength="12" autocomplete="off" spellcheck="false">
+                <span class="hint">12文字以上・英大文字/英小文字/数字を含む。本人に「アカウント設定」から変更してもらってください。</span>
+            </div>
+            <div class="field">
+                <span class="label">権限</span>
+                <label class="check"><input type="radio" name="role" value="staff_member" checked><span><strong>担当者</strong><br><span class="hint">案件・依頼・クライアントの管理、提出物の確認など</span></span></label>
+                <label class="check"><input type="radio" name="role" value="staff_admin"><span><strong>管理者</strong><br><span class="hint">上記に加え、スタッフ管理・表示設定・削除操作</span></span></label>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">追加</button>
+        </div>
+    </form>
+</dialog>
 
 {% for u in all_users %}
-<!-- Reset Password Modal -->
-<div class="modal fade" id="resetPassModal{{ u.id }}" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/users/{{ u.id }}/reset_password" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">パスワード再設定: {{ u.display_name }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body text-dark">
-                    <div class="mb-3">
-                        <label class="form-label">新しいパスワード (12文字以上・英大文字/英小文字/数字を含む)</label>
-                        <input type="password" name="password" class="form-control" required minlength="12">
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">設定</button>
-                </div>
-            </form>
+<dialog class="modal" id="resetPass{{ u.id }}" aria-labelledby="resetPassTitle{{ u.id }}">
+    <form action="/staff/users/{{ u.id }}/reset_password" method="post">
+        {{ ui.csrf() }}
+        <div class="modal-header">
+            <h2 id="resetPassTitle{{ u.id }}">パスワード再設定: {{ u.display_name }}</h2>
+            <button type="button" class="btn btn-ghost btn-icon" data-dialog-close aria-label="閉じる">{{ ui.icon('x') }}</button>
         </div>
-    </div>
-</div>
+        <div class="modal-body">
+            <div class="field">
+                <label for="rp-{{ u.id }}" class="req">新しいパスワード</label>
+                <input type="text" name="password" id="rp-{{ u.id }}" class="input" required minlength="12" autocomplete="off" spellcheck="false">
+                <span class="hint">12文字以上・英大文字/英小文字/数字を含む。再設定すると、本人のほかの端末のログインは解除されます。</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" data-dialog-close>キャンセル</button>
+            <button type="submit" class="btn btn-primary">再設定</button>
+        </div>
+    </form>
+</dialog>
 {% endfor %}
-
-<!-- New Staff Modal -->
-<div class="modal fade" id="newStaffModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form action="/staff/users/new" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="modal-header">
-                    <h5 class="modal-title">新規スタッフ追加</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">ユーザー名 (ログインID)</label>
-                        <input type="text" name="username" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">表示名</label>
-                        <input type="text" name="display_name" class="form-control" required placeholder="例: 山田 太郎">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">仮パスワード (12文字以上・英大文字/英小文字/数字を含む)</label>
-                        <input type="password" name="password" class="form-control" required minlength="12">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">ロール</label>
-                        <select name="role" class="form-select">
-                            <option value="staff_member">担当者 (通常操作のみ)</option>
-                            <option value="staff_admin">管理者 (全操作可)</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
-                    <button type="submit" class="btn btn-primary">作成</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
 {% endblock %}
