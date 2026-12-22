@@ -15,7 +15,7 @@ SubmitFlow は次のいずれかの方法で動かせます。
 
 ## 共通: 必要なもの
 
-- Python 3.9 以上（`python3 --version` で確認）
+- Python 3.10 以上（`python3 --version` で確認）
 - pip
 - 依存ライブラリ（`pip install -r requirements.txt`）
 
@@ -135,7 +135,7 @@ server {
 
 ## 4. CGI（レンタルサーバー）
 
-Python 3.9 以上の CGI が使えるレンタルサーバーで動作します。
+Python 3.10 以上の CGI が使えるレンタルサーバーで動作します。
 
 > **重要**: SubmitFlow はドメイン（またはサブドメイン）の**ルートに設置する前提**です（`https://submit.example.com/` のような形）。
 > `https://example.com/submitflow/` のようなサブディレクトリへの設置には対応していません。

@@ -26,7 +26,7 @@ SubmitFlow は、Web制作やデザイン業務などで発生する「クライ
 
 ## 動作環境
 
-- Python 3.9 以上
+- Python 3.10 以上
 - SQLite 3（Python に標準で同梱）
 - 依存ライブラリ: [Bottle](https://bottlepy.org/), [peewee](https://docs.peewee-orm.com/), [Jinja2](https://jinja.palletsprojects.com/), [itsdangerous](https://itsdangerous.palletsprojects.com/)（`requirements.txt`）
 
